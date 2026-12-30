@@ -1,5 +1,5 @@
 "use client";
-import React, { useEffect, useRef, useCallback, useState } from "react";
+import React, { useEffect, useRef, useCallback, useMemo, useState } from "react";
 import { cn } from "@/lib/utils";
 
 type DitheringMode = "bayer" | "halftone" | "noise" | "crosshatch";
@@ -128,9 +128,12 @@ export const DitherShader: React.FC<DitherShaderProps> = ({
     height: number;
   }>({ width: 0, height: 0 });
 
-  const parsedPrimaryColor = parseColor(primaryColor);
-  const parsedSecondaryColor = parseColor(secondaryColor);
-  const parsedCustomPalette = customPalette.map(parseColor);
+  // Keep these stable across renders: applyDithering depends on them, and a new array each
+  // render would redraw the whole canvas every time the parent re-renders.
+  const parsedPrimaryColor = useMemo(() => parseColor(primaryColor), [primaryColor]);
+  const parsedSecondaryColor = useMemo(() => parseColor(secondaryColor), [secondaryColor]);
+  const paletteKey = customPalette.join('|');
+  const parsedCustomPalette = useMemo(() => paletteKey.split('|').map(parseColor), [paletteKey]);
 
   const applyDithering = useCallback(
     (
