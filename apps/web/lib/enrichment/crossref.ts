@@ -1,4 +1,5 @@
 import { NormalizedPaper } from '@archyve/shared';
+import { ENRICHMENT_CACHE } from './fetchCache';
 
 /**
  * Fetch paper metadata from Crossref by DOI.
@@ -9,6 +10,7 @@ export async function fetchCrossrefMetadata(doi: string): Promise<Partial<Normal
   
   try {
     const response = await fetch(url, {
+      ...ENRICHMENT_CACHE,
       headers: {
         'User-Agent': 'ArchyveResearchAgent/2.0 (mailto:hello@archyve.app)',
       },
