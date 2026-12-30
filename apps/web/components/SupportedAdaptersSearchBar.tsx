@@ -80,7 +80,7 @@ export function SupportedAdaptersSearchBar({
   // Automated rotating carousel: stays for 2000ms and transitions to next
   useEffect(() => {
     const interval = setInterval(() => {
-      if (!isHoveredByUserRef.current) {
+      if (!isHoveredByUserRef.current && !document.hidden) {
         setActiveIndex((prev) => (prev + 1) % SUPPORTED_ADAPTERS.length);
       }
     }, 3000);
