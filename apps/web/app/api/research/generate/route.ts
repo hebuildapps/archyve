@@ -108,26 +108,22 @@ export async function POST(req: NextRequest) {
           
           if (doi) {
             console.log('>> DOI available:', doi, '. Fetching bibliographic registries...');
-            sendUpdate('enriching', 25, 'Querying Crossref index for bibliographic registry...');
-            crossrefData = await fetchCrossrefMetadata(doi).catch((err) => { 
-              console.error('>> Discovery (Crossref) failed:', err); 
-              return null; 
-            });
-            console.log('>> Crossref fetch done.');
-
-            sendUpdate('enriching', 45, 'Querying OpenAlex scientific graph for details...');
-            openalexData = await fetchOpenAlexMetadata(doi).catch((err) => { 
-              console.error('>> Discovery (OpenAlex) failed:', err); 
-              return null; 
-            });
-            console.log('>> OpenAlex fetch done.');
-
-            sendUpdate('enriching', 60, 'Scanning open-access repositories (Unpaywall)...');
-            openAccessResult = await checkUnpaywallOpenAccess(doi).catch((err) => { 
-              console.error('>> Discovery (Unpaywall) failed:', err); 
-              return { available: false, sourceName: null, url: null }; 
-            });
-            console.log('>> Unpaywall fetch done.');
+            sendUpdate('enriching', 25, 'Querying Crossref, OpenAlex and Unpaywall...');
+            [crossrefData, openalexData, openAccessResult] = await Promise.all([
+              fetchCrossrefMetadata(doi).catch((err) => {
+                console.error('>> Discovery (Crossref) failed:', err);
+                return null;
+              }),
+              fetchOpenAlexMetadata(doi).catch((err) => {
+                console.error('>> Discovery (OpenAlex) failed:', err);
+                return null;
+              }),
+              checkUnpaywallOpenAccess(doi).catch((err) => {
+                console.error('>> Discovery (Unpaywall) failed:', err);
+                return { available: false, sourceName: null, url: null };
+              }),
+            ]);
+            console.log('>> Registry fetches done.');
           } else {
             console.log('>> No DOI available, skipping discovery phase.');
           }

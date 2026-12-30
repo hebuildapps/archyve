@@ -1,3 +1,5 @@
+import { ENRICHMENT_CACHE } from './fetchCache';
+
 export interface OpenAccessResult {
   available: boolean;
   sourceName: string | null;
@@ -14,7 +16,7 @@ export async function checkUnpaywallOpenAccess(doi: string): Promise<OpenAccessR
   const url = `https://api.unpaywall.org/v2/${encodeURIComponent(cleanDoi)}?email=${encodeURIComponent(email)}`;
 
   try {
-    const response = await fetch(url);
+    const response = await fetch(url, ENRICHMENT_CACHE);
     if (!response.ok) {
       return { available: false, sourceName: null, url: null };
     }
