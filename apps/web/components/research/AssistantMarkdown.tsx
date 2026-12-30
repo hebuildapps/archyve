@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { memo, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { ExternalLink, Copy, Check } from 'lucide-react';
@@ -108,7 +108,8 @@ function CodeBlock({ children, className }: { children: React.ReactNode; classNa
   );
 }
 
-export function AssistantMarkdown({ content }: AssistantMarkdownProps) {
+// Memoized so a streamed chunk or a keystroke only re-parses the message that changed
+export const AssistantMarkdown = memo(function AssistantMarkdown({ content }: AssistantMarkdownProps) {
   const processed = normalizeEmdashesAndTypography(content);
 
   return (
@@ -285,4 +286,4 @@ export function AssistantMarkdown({ content }: AssistantMarkdownProps) {
       </ReactMarkdown>
     </div>
   );
-}
+});
