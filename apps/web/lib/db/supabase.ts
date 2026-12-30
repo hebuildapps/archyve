@@ -268,3 +268,45 @@ export async function getRecentPapers(limit: number = 10): Promise<Array<{
   }
 }
 
+
+const FEEDBACK_BUCKET = 'feedback';
+
+export interface FeedbackReport {
+  paperUrl: string;
+  errorMessage: string;
+  userAgent: string;
+}
+
+/**
+ * Saves a feedback report and its screenshot to the private `feedback` storage bucket,
+ * creating the bucket on first use. Returns false if the report could not be saved.
+ */
+export async function storeFeedback(report: FeedbackReport, screenshot: Uint8Array | null): Promise<boolean> {
+  if (!supabase) return false;
+
+  try {
+    const createdAt = new Date().toISOString();
+    const folder = `${createdAt.replace(/[:.]/g, '-')}-${crypto.randomUUID().slice(0, 8)}`;
+    const upload = (name: string, body: Uint8Array | string, contentType: string) =>
+      supabase.storage.from(FEEDBACK_BUCKET).upload(`${folder}/${name}`, body, { contentType });
+    const saveReport = () =>
+      upload('report.json', JSON.stringify({ createdAt, ...report }, null, 2), 'application/json');
+
+    let { error } = await saveReport();
+    if (error && /bucket not found/i.test(error.message)) {
+      await supabase.storage.createBucket(FEEDBACK_BUCKET, { public: false });
+      ({ error } = await saveReport());
+    }
+    if (!error && screenshot) {
+      ({ error } = await upload('screenshot.jpg', screenshot, 'image/jpeg'));
+    }
+    if (error) {
+      console.error('Supabase feedback error:', error);
+      return false;
+    }
+    return true;
+  } catch (e) {
+    console.error('Failed to store feedback:', e);
+    return false;
+  }
+}

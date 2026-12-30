@@ -118,3 +118,20 @@ export async function waitForProcessingResult(
   
   return null;
 }
+
+/**
+ * Counts one use of `key` and reports whether it is still within `limit` per window.
+ * Allows the request when Redis is unavailable.
+ */
+export async function isWithinRateLimit(key: string, limit: number, windowSeconds: number): Promise<boolean> {
+  if (!redis) return true;
+  try {
+    const bucketKey = `ratelimit:${key}:${Math.floor(Date.now() / (windowSeconds * 1000))}`;
+    const count = await redis.incr(bucketKey);
+    if (count === 1) await redis.expire(bucketKey, windowSeconds);
+    return count <= limit;
+  } catch (error) {
+    console.error('Redis rate limit error:', error);
+    return true;
+  }
+}
