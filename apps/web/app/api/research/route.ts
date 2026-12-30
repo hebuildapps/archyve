@@ -133,6 +133,18 @@ export async function POST(req: NextRequest) {
             return;
           }
 
+          // The scrape can reveal a DOI or canonical URL the request did not carry. Check the
+          // database again under those before sending the client on to a full AI generation.
+          const storedMatch = await getStoredPaper(validatedPaper.url, validatedPaper.doi);
+          if (storedMatch) {
+            console.log('>> L2 Supabase DB Hit under resolved identifiers. Skipping generation.');
+            setCachedResult(cacheKey, storedMatch).catch(console.error);
+            logAnalytics(null, trigger, true, Date.now() - startTime).catch(console.error);
+            sendUpdate('completed', 100, 'Loaded from database.', storedMatch);
+            controller.close();
+            return;
+          }
+
           // 6. Reach 20% checkpoint
           console.log('>> Reached 20% checkpoint. Emitting checkpoint chunk.');
           sendUpdate('checkpoint', 20, 'Paper identity confidently validated. Checkpoint reached.', {

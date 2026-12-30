@@ -33,24 +33,25 @@ export async function getStoredPaper(url: string, doi?: string | null): Promise<
   if (!supabase) return null;
 
   try {
-    // Search by DOI first (preferred), then by URL
-    let query = supabase
-      .from('papers')
-      .select(`
+    const findBy = (column: 'doi' | 'url', value: string) =>
+      supabase
+        .from('papers')
+        .select(`
         *,
         research_results (
           *,
           sources (*)
         )
-      `);
+      `)
+        .eq(column, value)
+        .maybeSingle();
 
-    if (doi) {
-      query = query.eq('doi', doi);
-    } else {
-      query = query.eq('url', url);
+    // Search by DOI first (preferred), then by URL. The stored DOI can differ from the one
+    // derived from the URL (e.g. an arXiv paper saved under its journal DOI).
+    let { data, error } = doi ? await findBy('doi', doi) : await findBy('url', url);
+    if (doi && !error && !data?.research_results) {
+      ({ data, error } = await findBy('url', url));
     }
-
-    const { data, error } = await query.maybeSingle();
 
     if (error) {
       console.error('Supabase get paper error:', error);
