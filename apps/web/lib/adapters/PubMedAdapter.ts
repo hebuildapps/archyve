@@ -126,11 +126,6 @@ export class PubMedAdapter implements PublisherAdapter {
         record = await ncbiClient.fetchPMCRecord(publisherId);
       } else {
         record = await ncbiClient.fetchPubMedRecord(publisherId);
-        // If PMCID was not in the record, try resolving PMC full text availability
-        if (record && !record.pmcid) {
-          const pmcid = await ncbiClient.getPMCIdForPMID(publisherId);
-          if (pmcid) record.pmcid = pmcid;
-        }
       }
 
       if (record && record.title) {
