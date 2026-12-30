@@ -1,4 +1,5 @@
 import { NormalizedPaper } from '@archyve/shared';
+import { ENRICHMENT_CACHE } from './fetchCache';
 
 /**
  * Fetch paper metadata from OpenAlex by DOI.
@@ -10,6 +11,7 @@ export async function fetchOpenAlexMetadata(doi: string): Promise<Partial<Normal
 
   try {
     const response = await fetch(url, {
+      ...ENRICHMENT_CACHE,
       headers: {
         'User-Agent': 'ArchyveResearchAgent/2.0 (mailto:hello@archyve.app)',
       },
@@ -65,6 +67,7 @@ export async function findDoiByTitleAndAuthor(title: string, authors?: string[])
 
   try {
     const response = await fetch(url, {
+      ...ENRICHMENT_CACHE,
       headers: {
         'User-Agent': 'ArchyveResearchAgent/2.0 (mailto:hello@archyve.app)',
       },
