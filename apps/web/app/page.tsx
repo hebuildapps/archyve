@@ -1,7 +1,7 @@
 'use client';
 export const dynamic = 'force-dynamic';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { supabaseClient } from '@/lib/db/supabaseClient';
 import {
@@ -43,7 +43,17 @@ export default function Home() {
   const [isSunsetModalOpen, setIsSunsetModalOpen] = useState(false);
   const [isHistoryModalOpen, setIsHistoryModalOpen] = useState(false);
 
+  // Supabase repeats auth events (initial session, tab refocus, token refresh) for the same
+  // user, so load history once per signed-in user instead of once per event.
+  const historyUserRef = useRef<string | null>(null);
+
   useEffect(() => {
+    const loadHistoryOnce = (userId: string) => {
+      if (historyUserRef.current === userId) return;
+      historyUserRef.current = userId;
+      fetchRecentHistory();
+    };
+
     // Check Auth status
     async function checkAuth() {
       try {
@@ -51,7 +61,7 @@ export default function Home() {
         if (session) {
           setIsAuthenticated(true);
           setUserEmail(session.user?.email || null);
-          fetchRecentHistory();
+          loadHistoryOnce(session.user?.id);
         } else {
           setIsAuthenticated(false);
           setUserEmail(null);
@@ -70,11 +80,12 @@ export default function Home() {
       if (session) {
         setIsAuthenticated(true);
         setUserEmail(session.user?.email || null);
-        fetchRecentHistory();
+        loadHistoryOnce(session.user?.id);
       } else {
         setIsAuthenticated(false);
         setUserEmail(null);
         setRecentPapers([]);
+        historyUserRef.current = null;
       }
     });
 
