@@ -1,4 +1,5 @@
 import { Source } from '@archyve/shared';
+import { ENRICHMENT_CACHE } from './fetchCache';
 
 export interface GithubRepoResult {
   name: string;
@@ -34,6 +35,7 @@ export async function searchGithubImplementations(title: string): Promise<Github
 
   try {
     const res = await fetch(url, {
+      ...ENRICHMENT_CACHE,
       headers: {
         'User-Agent': 'ArchyveResearchAgent/2.0 (mailto:hello@archyve.app)',
       },
