@@ -108,7 +108,7 @@ export function DitherShaderCardReveal({
         {/* Dither Shader Container with Credit-Card proportions */}
         <div className="relative h-[250px] sm:h-[265px] w-full overflow-hidden">
           <DitherShader
-            src="https://images.unsplash.com/photo-1493246507139-91e8fad9978e?q=80&w=2670&auto=format&fit=crop"
+            src="https://images.unsplash.com/photo-1493246507139-91e8fad9978e?q=80&w=1080&auto=format&fit=crop"
             gridSize={2}
             ditherMode="bayer"
             colorMode="grayscale"
@@ -237,7 +237,7 @@ export default function DitherShaderDemo() {
           }}
         />
         <DitherShader
-          src="https://images.unsplash.com/photo-1493246507139-91e8fad9978e?q=80&w=2670&auto=format&fit=crop"
+          src="https://images.unsplash.com/photo-1493246507139-91e8fad9978e?q=80&w=1080&auto=format&fit=crop"
           gridSize={2}
           ditherMode="bayer"
           colorMode="grayscale"
