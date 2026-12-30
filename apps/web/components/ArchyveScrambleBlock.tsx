@@ -17,6 +17,8 @@ export function ArchyveScrambleBlock({
 }: ArchyveScrambleBlockProps) {
   const [displayText, setDisplayText] = useState(text);
   const isHoveredRef = useRef(false);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const isOnScreenRef = useRef(true);
 
   // Scrambler engine
   const scrambleAndResolve = useCallback(() => {
@@ -73,6 +75,16 @@ export function ArchyveScrambleBlock({
     return () => clearInterval(interval);
   }, [text]);
 
+  // Track visibility so the loop can skip frames nobody sees
+  useEffect(() => {
+    if (!buttonRef.current) return;
+    const observer = new IntersectionObserver(([entry]) => {
+      isOnScreenRef.current = entry.isIntersecting;
+    });
+    observer.observe(buttonRef.current);
+    return () => observer.disconnect();
+  }, []);
+
   // Looping schedule: hold for 3.8s, scramble & resolve, repeat
   useEffect(() => {
     let cleanup: (() => void) | undefined;
@@ -80,7 +92,9 @@ export function ArchyveScrambleBlock({
 
     const runLoop = () => {
       if (isCancelled) return;
-      cleanup = scrambleAndResolve();
+      if (isOnScreenRef.current && !document.hidden) {
+        cleanup = scrambleAndResolve();
+      }
 
       // Next cycle after resolution + hold period (~4.5s total)
       timeoutId = setTimeout(() => {
@@ -99,6 +113,7 @@ export function ArchyveScrambleBlock({
 
   return (
     <button
+      ref={buttonRef}
       type="button"
       onClick={onClick}
       onMouseEnter={() => {
