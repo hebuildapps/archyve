@@ -1,3 +1,4 @@
+import { PaperRequestSchema } from '@archyve/shared';
 import {
   adapters,
   getAdapterForUrl,
@@ -19,6 +20,24 @@ async function runAdapterSuite() {
   console.log('====================================================');
   console.log('   All Adapters Comprehensive Unit & Contract Suite  ');
   console.log('====================================================\n');
+
+  // 0. Lookup requests must accept every trigger the site and extension send
+  console.log('--- Test 0: Request Triggers ---');
+  for (const [trigger, expected] of [
+    ['search_bar', 'search_bar'],
+    ['extension', 'extension'],
+    ['url_prepend', 'url_prepend'],
+    ['something_new', 'url_prepend'],
+  ]) {
+    const parsed = PaperRequestSchema.safeParse({
+      url: 'https://arxiv.org/abs/1706.03762',
+      source: 'unknown',
+      trigger,
+      timestamp: new Date().toISOString(),
+    });
+    assert(parsed.success && parsed.data.trigger === expected, `Trigger "${trigger}" should be accepted as "${expected}"`);
+  }
+  console.log('  ✔ All request triggers accepted');
 
   // 1. Registry & Router Tests (getAdapterForUrl)
   console.log('--- Test 1: Adapter Registry & Dynamic Routing ---');
