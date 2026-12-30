@@ -50,7 +50,7 @@ export default function BlogAnnouncementPage() {
         <section className="space-y-6">
           <div className="relative w-full h-64 sm:h-80 rounded-3xl overflow-hidden border border-border bg-card shadow-lg">
             <DitherShader
-              src="https://images.unsplash.com/photo-1493246507139-91e8fad9978e?q=80&w=2670&auto=format&fit=crop"
+              src="https://images.unsplash.com/photo-1493246507139-91e8fad9978e?q=80&w=1080&auto=format&fit=crop"
               gridSize={2}
               ditherMode="bayer"
               colorMode="grayscale"

@@ -8,12 +8,13 @@
     "packages/shared"
   ],
   "scripts": {
-    "build": "npm run build:shared && npm run build:web",
+    "build": "npm run build:web",
     "dev": "npm run dev -w apps/web",
     "dev:web": "npm run dev -w apps/web",
-    "build:web": "npm run build:shared && npm run build -w apps/web",
+    "build:web": "npm run build -w apps/web",
     "build:shared": "npm run build -w packages/shared",
     "build:extension": "npm run build -w apps/extension",
+    "typecheck": "npm run build:shared && npm run typecheck -w apps/web",
     "lint": "npm run lint -ws",
     "test": "npm run test -w apps/web"
   },
