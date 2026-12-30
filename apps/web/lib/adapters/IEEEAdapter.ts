@@ -72,31 +72,28 @@ export class IEEEAdapter implements PublisherAdapter {
     const { publisherId } = this.parseUrl(url);
     if (!publisherId) return null;
 
-    // 1. Try scraping with Bright Data
-    try {
-      const paper = await scrapeIEEEWithBrightData(url, onProgress);
-      if (paper && paper.title && !paper.title.startsWith('IEEE Document') && paper.authors.length > 0 && paper.authors[0] !== 'Unknown Author') {
-        return paper;
-      }
-      
-      console.warn('Bright Data returned partial metadata, attempting IEEE REST lookup...');
-    } catch (err) {
-      console.error('Bright Data scraping failed, attempting IEEE REST lookup:', err);
+    const isIdentified = (paper: NormalizedPaper | null): paper is NormalizedPaper =>
+      Boolean(paper?.title && !paper.title.startsWith('IEEE Document') && paper.authors.length > 0 && paper.authors[0] !== 'Unknown Author');
+
+    // 1. Try the free IEEE REST lookup. Stop here only if the record is complete.
+    onProgress?.('Looking up IEEE document record...', 5);
+    const restPaper = await this.resolveIeeeFromRestApi(publisherId, url);
+    if (isIdentified(restPaper) && restPaper.doi && restPaper.abstract) {
+      return restPaper;
     }
 
-    // 2. Try the WAF-free internal REST lookup
-    try {
-      onProgress?.('Attempting identifier-based REST lookup...', 12);
-      const restPaper = await this.resolveIeeeFromRestApi(publisherId, url);
-      if (restPaper && restPaper.title && !restPaper.title.startsWith('IEEE Document') && restPaper.authors[0] !== 'Unknown Author') {
-        return restPaper;
-      }
-    } catch (restErr) {
-      console.error('IEEE REST lookup failed, falling back to direct scrape:', restErr);
+    // 2. Fall back to Bright Data, which is slower and billed per scrape
+    console.warn('IEEE REST lookup was missing or incomplete, attempting Bright Data...');
+    const scrapedPaper = await scrapeIEEEWithBrightData(url, onProgress);
+    if (isIdentified(scrapedPaper)) {
+      return scrapedPaper;
+    }
+    if (isIdentified(restPaper)) {
+      return restPaper;
     }
 
     // 3. Fallback to direct HTTP scraping of the IEEE Explore page
-    onProgress?.('Bright Data partial/failed, trying direct scrape fallback...', 16);
+    onProgress?.('IEEE lookups failed, trying direct scrape fallback...', 16);
     try {
       const response = await fetch(url, {
         headers: {
