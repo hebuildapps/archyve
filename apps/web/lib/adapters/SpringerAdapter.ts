@@ -2,45 +2,49 @@ import { PublisherAdapter } from './PublisherAdapter';
 import { NormalizedPaper } from '@archyve/shared';
 import { extractAcademicMetaTags } from '../utils/metaExtractor';
 
+const TABS = new Set(['figures', 'tables', 'metrics', 'peer-review', 'fulltext.html']);
+
 export class SpringerAdapter implements PublisherAdapter {
   name = 'springer';
 
-  supports(url: string): boolean {
+  private resolve(url: string) {
     try {
-      const parsedUrl = new URL(url);
-      return (
-        parsedUrl.hostname.includes('link.springer.com') &&
-        /\/(article|chapter|referenceworkentry)\//.test(parsedUrl.pathname)
-      );
+      const parsed = new URL(url);
+      if (!['http:', 'https:'].includes(parsed.protocol) || parsed.username || parsed.password) return null;
+      // Library proxies add their own address after the publisher's, sometimes with a port. Only the article ID
+      // is read from such a link: the page itself is always fetched from the publisher.
+      if (!/^link\.springer\.com(?:\.|$)/.test(parsed.hostname)) return null;
+      const path = decodeURIComponent(parsed.pathname);
+      const [, section, ...rest] = path.split('/');
+      const isPage = ['article', 'chapter', 'referenceworkentry'].includes(section);
+      // Tabs such as /figures/1 follow the DOI, which itself has at least two parts.
+      const tab = rest.findIndex((part, i) => i > 1 && TABS.has(part));
+      const doi = isPage
+        ? rest.slice(0, tab < 0 ? undefined : tab).join('/').replace(/\/$/, '')
+        : path.match(/^\/content\/pdf\/(.+)\.pdf\/?$/i)?.[1];
+      if (!doi || !/^10\.\d{4,9}\/[\w.:();-]+(?:\/[\w.:();-]+)*$/.test(doi) || doi.endsWith('.')) return null;
+      const kind = isPage ? section : (/_\d+$/.test(doi) ? 'chapter' : 'article');
+      return { publisherId: doi.replace(/\//g, '_'), doi, url: `https://link.springer.com/${kind}/${doi}` };
     } catch {
-      return false;
+      return null;
     }
+  }
+
+  supports(url: string): boolean {
+    return this.resolve(url) !== null;
   }
 
   parseUrl(url: string): { publisherId: string | null; doi: string | null } {
-    try {
-      const parsedUrl = new URL(url);
-      const doiMatch = parsedUrl.pathname.match(/\/(article|chapter|referenceworkentry)\/([^?#]+)/);
-      if (doiMatch) {
-        const doi = doiMatch[2];
-        return {
-          publisherId: doi.replace(/\//g, '_'),
-          doi: doi,
-        };
-      }
-      return { publisherId: null, doi: null };
-    } catch {
-      return { publisherId: null, doi: null };
-    }
+    const record = this.resolve(url);
+    return { publisherId: record?.publisherId ?? null, doi: record?.doi ?? null };
   }
 
   async fetchMetadata(
-    url: string,
-    onProgress?: (status: string, percentage: number) => void
+    input: string
   ): Promise<NormalizedPaper | null> {
-    if (!this.supports(url)) return null;
-
-    const { doi, publisherId } = this.parseUrl(url);
+    const record = this.resolve(input);
+    if (!record) return null;
+    const { url, publisherId, doi } = record;
 
     try {
       const response = await fetch(url, {
