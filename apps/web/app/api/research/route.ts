@@ -10,7 +10,8 @@ import { getStoredPaper, logAnalytics } from '@/lib/db/supabase';
 import { fetchCrossrefMetadata } from '@/lib/enrichment/crossref';
 import { fetchOpenAlexMetadata, findDoiByTitleAndAuthor } from '@/lib/enrichment/openalex';
 import { checkUnpaywallOpenAccess } from '@/lib/enrichment/unpaywall';
-import { validateAndMergeMetadata } from '@/lib/enrichment/validation';
+import { findDoiByPublisherId } from '@/lib/enrichment/publisherIds';
+import { isPlaceholderTitle, validateAndMergeMetadata } from '@/lib/enrichment/validation';
 
 export const dynamic = 'force-dynamic';
 
@@ -107,7 +108,11 @@ export async function POST(req: NextRequest) {
           console.log('>> Querying Crossref/OpenAlex for 20% identity check...');
           sendUpdate('enriching', 15, 'Querying discovery sources for identity validation...');
           let doi = adapterPaper.doi || urlIdentifiers.doi;
-          if (!doi && adapterPaper.title && !/^(IEEE|JSTOR|Springer|Elsevier) Document\b/i.test(adapterPaper.title)) {
+          if (!doi && urlIdentifiers.publisherId) {
+            doi = await findDoiByPublisherId(adapter.name, urlIdentifiers.publisherId);
+            if (doi) adapterPaper.doi = doi;
+          }
+          if (!doi && adapterPaper.title && !isPlaceholderTitle(adapterPaper.title)) {
             console.log('>> DOI missing, querying findDoiByTitleAndAuthor...');
             doi = await findDoiByTitleAndAuthor(adapterPaper.title, adapterPaper.authors);
             console.log('>> Resolved DOI:', doi);
