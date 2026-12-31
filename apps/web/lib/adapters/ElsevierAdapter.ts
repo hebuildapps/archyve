@@ -8,11 +8,13 @@ export class ElsevierAdapter implements PublisherAdapter {
   private resolve(url: string) {
     try {
       const parsed = new URL(url);
-      if (!['http:', 'https:'].includes(parsed.protocol) || parsed.username || parsed.password || parsed.port) return null;
+      if (!['http:', 'https:'].includes(parsed.protocol) || parsed.username || parsed.password) return null;
+      // Library proxies add their own address after the publisher's, sometimes with a port. Only the article ID
+      // is read from such a link: the page itself is always fetched from the publisher.
       // Anything after the PII is another view (such as /pdfft) or stray text copied with the link.
-      const match = ['sciencedirect.com', 'www.sciencedirect.com'].includes(parsed.hostname)
+      const match = /^(?:www\.)?sciencedirect\.com(?:\.|$)/.test(parsed.hostname)
         ? parsed.pathname.match(/^\/science\/article\/(?:(?:abs|pdf|am)\/)?pii\/([a-z0-9]{12,25})(?![a-z0-9])/i)
-        : parsed.hostname === 'linkinghub.elsevier.com'
+        : /^linkinghub\.elsevier\.com(?:\.|$)/.test(parsed.hostname)
           ? parsed.pathname.match(/^\/retrieve\/pii\/([a-z0-9]{12,25})(?![a-z0-9])/i)
           : null;
       if (!match) return null;
