@@ -5,42 +5,38 @@ import { extractAcademicMetaTags } from '../utils/metaExtractor';
 export class SpringerAdapter implements PublisherAdapter {
   name = 'springer';
 
-  supports(url: string): boolean {
+  private resolve(url: string) {
     try {
-      const parsedUrl = new URL(url);
-      return (
-        parsedUrl.hostname.includes('link.springer.com') &&
-        /\/(article|chapter|referenceworkentry)\//.test(parsedUrl.pathname)
-      );
+      const parsed = new URL(url);
+      if (!['http:', 'https:'].includes(parsed.protocol) || parsed.username || parsed.password || parsed.port) return null;
+      if (parsed.hostname !== 'link.springer.com') return null;
+      const path = decodeURIComponent(parsed.pathname);
+      const page = path.match(/^\/(article|chapter|referenceworkentry)\/(.+?)\/?$/);
+      const pdf = path.match(/^\/content\/pdf\/(.+)\.pdf\/?$/i);
+      const doi = page?.[2] ?? pdf?.[1];
+      if (!doi || !/^10\.\d{4,9}\/[\w.:();-]+$/.test(doi) || doi.endsWith('.')) return null;
+      const kind = page?.[1] ?? (/_\d+$/.test(doi) ? 'chapter' : 'article');
+      return { publisherId: doi.replace('/', '_'), doi, url: `https://link.springer.com/${kind}/${doi}` };
     } catch {
-      return false;
+      return null;
     }
+  }
+
+  supports(url: string): boolean {
+    return this.resolve(url) !== null;
   }
 
   parseUrl(url: string): { publisherId: string | null; doi: string | null } {
-    try {
-      const parsedUrl = new URL(url);
-      const doiMatch = parsedUrl.pathname.match(/\/(article|chapter|referenceworkentry)\/([^?#]+)/);
-      if (doiMatch) {
-        const doi = doiMatch[2];
-        return {
-          publisherId: doi.replace(/\//g, '_'),
-          doi: doi,
-        };
-      }
-      return { publisherId: null, doi: null };
-    } catch {
-      return { publisherId: null, doi: null };
-    }
+    const record = this.resolve(url);
+    return { publisherId: record?.publisherId ?? null, doi: record?.doi ?? null };
   }
 
   async fetchMetadata(
-    url: string,
-    onProgress?: (status: string, percentage: number) => void
+    input: string
   ): Promise<NormalizedPaper | null> {
-    if (!this.supports(url)) return null;
-
-    const { doi, publisherId } = this.parseUrl(url);
+    const record = this.resolve(input);
+    if (!record) return null;
+    const { url, publisherId, doi } = record;
 
     try {
       const response = await fetch(url, {
