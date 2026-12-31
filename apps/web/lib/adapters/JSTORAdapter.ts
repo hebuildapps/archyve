@@ -8,8 +8,10 @@ export class JSTORAdapter implements PublisherAdapter {
   private resolve(url: string) {
     try {
       const parsed = new URL(url);
-      if (!['http:', 'https:'].includes(parsed.protocol) || parsed.username || parsed.password || parsed.port) return null;
-      if (!['jstor.org', 'www.jstor.org'].includes(parsed.hostname)) return null;
+      if (!['http:', 'https:'].includes(parsed.protocol) || parsed.username || parsed.password) return null;
+      // Library proxies add their own address after the publisher's, sometimes with a port. Only the article ID
+      // is read from such a link: the page itself is always fetched from the publisher.
+      if (!/^(?:www\.)?jstor\.org(?:\.|$)/.test(parsed.hostname)) return null;
       const path = decodeURIComponent(parsed.pathname);
       const match = path.match(/^\/stable\/(pdf\/)?((?:10\.\d{4,9}\/)?[\w:-]+(?:\.[\w:-]+)*)([\s\S]*)$/);
       // Only stray text copied with the link may follow the ID, never more of a path.
