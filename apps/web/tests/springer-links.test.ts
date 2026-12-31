@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { SpringerAdapter } from './lib/adapters/SpringerAdapter';
+import { SpringerAdapter } from '../lib/adapters/SpringerAdapter';
 
 test('Springer link variants resolve to a single HTML record', async (t) => {
   const adapter = new SpringerAdapter();
@@ -11,9 +11,21 @@ test('Springer link variants resolve to a single HTML record', async (t) => {
   assert.deepEqual(adapter.parseUrl(variant), adapter.parseUrl(canonical));
   assert.equal(adapter.supports(canonical.replace(new URL(canonical).host, '$&.invalid')), false);
   assert.equal(adapter.supports(canonical.replace('https:', 'ftp:')), false);
-  assert.equal(adapter.supports(canonical + '/other'), false);
+  for (const view of ['/figures/1', '/tables/2', '/metrics', '/fulltext.html']) {
+    assert.deepEqual(adapter.parseUrl(canonical + view), adapter.parseUrl(canonical), view);
+  }
+  // Some journals use a second slash inside the DOI.
+  const epjc = { publisherId: '10.1140_epjc_s10052-021-09223-y', doi: '10.1140/epjc/s10052-021-09223-y' };
+  assert.deepEqual(adapter.parseUrl('https://link.springer.com/article/10.1140/epjc/s10052-021-09223-y'), epjc);
+  assert.deepEqual(adapter.parseUrl('https://link.springer.com/content/pdf/10.1140/epjc/s10052-021-09223-y.pdf'), epjc);
+  assert.equal(adapter.supports('https://link.springer.com/article/10.1007//x'), false);
+  assert.equal(adapter.supports('https://link.springer.com/journal/10462'), false);
   assert.equal(adapter.parseUrl(canonical.replace('1007/', '1007%2F') + '/').doi, '10.1007/s10462-023-10444-6');
   assert.equal(adapter.supports(canonical + '%ZZ'), false);
+
+  const started = performance.now();
+  assert.equal(adapter.supports('https://link.springer.com/article/' + '/figures'.repeat(64_000) + '%0A'), false);
+  assert.ok(performance.now() - started < 1000, 'a very long link must not block the server');
 
   const requests: string[] = [];
   t.mock.method(globalThis, 'fetch', async (input: string) => {

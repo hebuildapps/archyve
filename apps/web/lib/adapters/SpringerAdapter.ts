@@ -2,6 +2,8 @@ import { PublisherAdapter } from './PublisherAdapter';
 import { NormalizedPaper } from '@archyve/shared';
 import { extractAcademicMetaTags } from '../utils/metaExtractor';
 
+const TABS = new Set(['figures', 'tables', 'metrics', 'peer-review', 'fulltext.html']);
+
 export class SpringerAdapter implements PublisherAdapter {
   name = 'springer';
 
@@ -11,12 +13,16 @@ export class SpringerAdapter implements PublisherAdapter {
       if (!['http:', 'https:'].includes(parsed.protocol) || parsed.username || parsed.password || parsed.port) return null;
       if (parsed.hostname !== 'link.springer.com') return null;
       const path = decodeURIComponent(parsed.pathname);
-      const page = path.match(/^\/(article|chapter|referenceworkentry)\/(.+?)\/?$/);
-      const pdf = path.match(/^\/content\/pdf\/(.+)\.pdf\/?$/i);
-      const doi = page?.[2] ?? pdf?.[1];
-      if (!doi || !/^10\.\d{4,9}\/[\w.:();-]+$/.test(doi) || doi.endsWith('.')) return null;
-      const kind = page?.[1] ?? (/_\d+$/.test(doi) ? 'chapter' : 'article');
-      return { publisherId: doi.replace('/', '_'), doi, url: `https://link.springer.com/${kind}/${doi}` };
+      const [, section, ...rest] = path.split('/');
+      const isPage = ['article', 'chapter', 'referenceworkentry'].includes(section);
+      // Tabs such as /figures/1 follow the DOI, which itself has at least two parts.
+      const tab = rest.findIndex((part, i) => i > 1 && TABS.has(part));
+      const doi = isPage
+        ? rest.slice(0, tab < 0 ? undefined : tab).join('/').replace(/\/$/, '')
+        : path.match(/^\/content\/pdf\/(.+)\.pdf\/?$/i)?.[1];
+      if (!doi || !/^10\.\d{4,9}\/[\w.:();-]+(?:\/[\w.:();-]+)*$/.test(doi) || doi.endsWith('.')) return null;
+      const kind = isPage ? section : (/_\d+$/.test(doi) ? 'chapter' : 'article');
+      return { publisherId: doi.replace(/\//g, '_'), doi, url: `https://link.springer.com/${kind}/${doi}` };
     } catch {
       return null;
     }
