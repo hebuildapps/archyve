@@ -1,0 +1,26 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { JSTORAdapter } from './lib/adapters/JSTORAdapter';
+
+test('JSTOR link variants resolve to a single HTML record', async (t) => {
+  const adapter = new JSTORAdapter();
+  const variant = 'https://www.jstor.org/stable/pdf/2570088.pdf';
+  const canonical = 'https://www.jstor.org/stable/2570088';
+  assert.equal(adapter.supports(variant), true);
+  assert.deepEqual(adapter.parseUrl(variant), { publisherId: '2570088', doi: null });
+  assert.deepEqual(adapter.parseUrl(variant), adapter.parseUrl(canonical));
+  assert.equal(adapter.supports(canonical.replace(new URL(canonical).host, '$&.invalid')), false);
+  assert.equal(adapter.supports(canonical.replace('https:', 'ftp:')), false);
+  assert.equal(adapter.supports(canonical + '/other'), false);
+  assert.equal(adapter.parseUrl('https://www.jstor.org/stable/pdf/10.2307/j.ctt1bmzmm9.pdf').doi, '10.2307/j.ctt1bmzmm9');
+
+  const requests: string[] = [];
+  t.mock.method(globalThis, 'fetch', async (input: string) => {
+    requests.push(input);
+    return new Response('<meta name="citation_title" content="Fixture title">');
+  });
+  const paper = await adapter.fetchMetadata(variant);
+  assert.equal(paper?.title, 'Fixture title');
+  assert.equal(paper?.url, canonical);
+  assert.deepEqual(requests, [canonical]);
+});

@@ -5,41 +5,37 @@ import { extractAcademicMetaTags } from '../utils/metaExtractor';
 export class JSTORAdapter implements PublisherAdapter {
   name = 'jstor';
 
-  supports(url: string): boolean {
+  private resolve(url: string) {
     try {
-      const parsedUrl = new URL(url);
-      return parsedUrl.hostname.includes('jstor.org') && parsedUrl.pathname.includes('/stable/');
+      const parsed = new URL(url);
+      if (!['http:', 'https:'].includes(parsed.protocol) || parsed.username || parsed.password || parsed.port) return null;
+      if (!['jstor.org', 'www.jstor.org'].includes(parsed.hostname)) return null;
+      const path = decodeURIComponent(parsed.pathname);
+      const pdf = path.match(/^\/stable\/pdf\/(.+)\.pdf\/?$/i);
+      const publisherId = pdf?.[1] ?? path.match(/^\/stable\/(.+?)\/?$/)?.[1];
+      if (!publisherId || !/^(?:10\.\d{4,9}\/)?[\w:-][\w.:-]*$/.test(publisherId)) return null;
+      const doi = publisherId.startsWith('10.') && publisherId.includes('/') ? publisherId : null;
+      return { publisherId, doi, url: `https://www.jstor.org/stable/${publisherId}` };
     } catch {
-      return false;
+      return null;
     }
+  }
+
+  supports(url: string): boolean {
+    return this.resolve(url) !== null;
   }
 
   parseUrl(url: string): { publisherId: string | null; doi: string | null } {
-    try {
-      const parsedUrl = new URL(url);
-      const stableMatch = parsedUrl.pathname.match(/\/stable\/([a-zA-Z0-9.\/_:-]+)/);
-      if (stableMatch) {
-        const stableId = stableMatch[1];
-        // JSTOR DOIs are usually formed as 10.2307/stableId if stableId matches a pattern,
-        // but we'll parse it out of meta tags or defaults
-        return {
-          publisherId: stableId,
-          doi: stableId.startsWith('10.') ? stableId : null,
-        };
-      }
-      return { publisherId: null, doi: null };
-    } catch {
-      return { publisherId: null, doi: null };
-    }
+    const record = this.resolve(url);
+    return { publisherId: record?.publisherId ?? null, doi: record?.doi ?? null };
   }
 
   async fetchMetadata(
-    url: string,
-    onProgress?: (status: string, percentage: number) => void
+    input: string
   ): Promise<NormalizedPaper | null> {
-    if (!this.supports(url)) return null;
-
-    const { publisherId, doi } = this.parseUrl(url);
+    const record = this.resolve(input);
+    if (!record) return null;
+    const { url, publisherId, doi } = record;
 
     try {
       const response = await fetch(url, {
