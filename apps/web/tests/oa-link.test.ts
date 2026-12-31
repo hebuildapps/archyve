@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { checkUnpaywallOpenAccess } from './lib/enrichment/unpaywall';
+import { checkUnpaywallOpenAccess } from '../lib/enrichment/unpaywall';
 
 test('Unpaywall outage, unmatched record, absent link and secondary landing page', async t => {
   const doi = '10.1109/TMTT.2011.2140123';
