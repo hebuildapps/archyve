@@ -20,46 +20,30 @@ export interface ExtractedMeta {
   abstract: string | null;
 }
 
+// Matches well-formed tags only, so one with a stray quote is skipped instead of swallowing the tags after it.
+const META_TAG = /<meta(?:\s+[^\s"'<>=/]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'<>]+))?)*\s*\/?>/gi;
+
 export function extractAcademicMetaTags(html: string): ExtractedMeta {
-  const getMetaContent = (name: string): string | null => {
-    // Try multiple regex patterns to capture different meta tag variations
-    const patterns = [
-      new RegExp(`<meta\\s+[^>]*name=["']${name}["']\\s+[^>]*content=["']([^"']+)["']`, 'i'),
-      new RegExp(`<meta\\s+[^>]*content=["']([^"']+)["']\\s+[^>]*name=["']${name}["']`, 'i'),
-      new RegExp(`<meta\\s+[^>]*property=["']${name}["']\\s+[^>]*content=["']([^"']+)["']`, 'i'),
-    ];
-
-    for (const pattern of patterns) {
-      const match = html.match(pattern);
-      if (match && match[1]) {
-        return decodeHtmlEntities(match[1].trim());
-      }
+  // A quote inside a value only terminates it when it matches the opening quote.
+  const values = new Map<string, string[]>();
+  for (const tag of html.matchAll(META_TAG)) {
+    const attrs = new Map<string, string>();
+    for (const match of tag[0].matchAll(/\s+([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/g)) {
+      attrs.set(match[1].toLowerCase(), match[2] ?? match[3] ?? match[4]);
     }
-    return null;
-  };
-
-  const getMultipleMetaContents = (name: string): string[] => {
-    const list: string[] = [];
-    const patterns = [
-      new RegExp(`<meta\\s+[^>]*name=["']${name}["']\\s+[^>]*content=["']([^"']+)["']`, 'gi'),
-      new RegExp(`<meta\\s+[^>]*content=["']([^"']+)["']\\s+[^>]*name=["']${name}["']`, 'gi'),
-    ];
-
-    for (const pattern of patterns) {
-      let match;
-      // Reset regex index
-      pattern.lastIndex = 0;
-      while ((match = pattern.exec(html)) !== null) {
-        if (match[1]) {
-          const val = decodeHtmlEntities(match[1].trim());
-          if (!list.includes(val)) {
-            list.push(val);
-          }
-        }
-      }
+    const content = attrs.get('content')?.trim();
+    if (!content) continue;
+    const value = decodeHtmlEntities(content);
+    // One tag can carry both, such as name="title" property="og:title".
+    for (const key of new Set([attrs.get('name'), attrs.get('property')])) {
+      if (!key) continue;
+      const list = values.get(key.toLowerCase()) ?? [];
+      if (!list.includes(value)) list.push(value);
+      values.set(key.toLowerCase(), list);
     }
-    return list;
-  };
+  }
+  const getMultipleMetaContents = (name: string) => values.get(name.toLowerCase()) ?? [];
+  const getMetaContent = (name: string) => getMultipleMetaContents(name)[0] ?? null;
 
   // 1. Title
   const title = getMetaContent('citation_title') || getMetaContent('og:title') || getMetaContent('dc.title');
