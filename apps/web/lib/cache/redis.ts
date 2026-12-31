@@ -1,3 +1,4 @@
+import { bareDoi } from '../utils/doi';
 import { Redis } from '@upstash/redis';
 import { NormalizedPaper, ResearchResult } from '@archyve/shared';
 
@@ -26,7 +27,7 @@ export interface CachedPaperData {
 
 // Version away from keys that conflated numeric publisher IDs and stripped DOI punctuation.
 export function getCacheKey(identifier: string, namespace: string): string {
-  const value = namespace === 'doi' ? identifier.trim().toLowerCase() : identifier;
+  const value = namespace === 'doi' ? bareDoi(identifier) ?? identifier.trim().toLowerCase() : identifier;
   return `paper:v2:${namespace}:${encodeURIComponent(value)}`;
 }
 
