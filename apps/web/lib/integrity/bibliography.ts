@@ -24,6 +24,7 @@ const DOI = /\b10\.\d{4,9}\/[^\s"<>{}]+/i;
 export function plainBibText(value: string): string {
   return value
     .replace(/\\([&%$#_])/g, '$1')
+    .replace(/\\((?:La|Bib)?TeX)(?![a-z])/gi, '$1')
     .replace(/\\(?:ss|ae|oe|aa|o|l|i|j)(?![a-z])/gi, (command) => command.slice(1))
     .replace(/\\(?:[a-z]+\s*|[^a-z])/gi, '')
     .replace(/[{}]/g, '').replace(/~/g, ' ').replace(/\s+/g, ' ').trim();

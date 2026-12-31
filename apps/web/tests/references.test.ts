@@ -21,6 +21,7 @@ test('BibTeX is read with its quirks', () => {
   assert.deepEqual([stap.key, stap.title, stap.author, stap.year, stap.doi], ['stap', 'Stimulus-triggered pH fate', 'Obokata', 2014, '10.1038/nature12968']);
   assert.deepEqual([bert.title, bert.author, bert.doi, bert.isArxiv], ['BERT: Pre-training, of deep nets', 'Devlin', '10.48550/arxiv.1810.04805', true]);
   assert.deepEqual([old.title, old.author, old.doi], ["On Orsted's needle", 'Muller', null]);
+  assert.equal(plainBibText('The {\\TeX}book'), 'The TeXbook');
   assert.equal(plainBibText('Schr{\\"o}dinger \\& S{\\o}n'), 'Schrodinger & Son');
 });
 
