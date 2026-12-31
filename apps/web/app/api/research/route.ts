@@ -9,6 +9,7 @@ import {
 import { getStoredPaper, logAnalytics } from '@/lib/db/supabase';
 import { fetchCrossrefMetadata } from '@/lib/enrichment/crossref';
 import { fetchOpenAlexMetadata, findDoiByTitleAndAuthor } from '@/lib/enrichment/openalex';
+import type { RegistryMiss } from '@/lib/enrichment/fetchCache';
 import { checkUnpaywallOpenAccess } from '@/lib/enrichment/unpaywall';
 import { findDoiByPublisherId } from '@/lib/enrichment/publisherIds';
 import { isPlaceholderTitle, validateAndMergeMetadata } from '@/lib/enrichment/validation';
@@ -118,6 +119,7 @@ export async function POST(req: NextRequest) {
             console.log('>> Resolved DOI:', doi);
           }
 
+          const misses: RegistryMiss[] = [];
           let crossrefData = null;
           let openalexData = null;
           if (registry) {
@@ -126,8 +128,8 @@ export async function POST(req: NextRequest) {
           } else if (doi) {
             console.log('>> Fetching crossref and openalex for validation...');
             const [cr, oa] = await Promise.all([
-              fetchCrossrefMetadata(doi).catch(() => null),
-              fetchOpenAlexMetadata(doi).catch(() => null),
+              fetchCrossrefMetadata(doi, (reason) => misses.push(reason)).catch(() => null),
+              fetchOpenAlexMetadata(doi, (reason) => misses.push(reason)).catch(() => null),
             ]);
             crossrefData = cr;
             openalexData = oa;
@@ -143,10 +145,13 @@ export async function POST(req: NextRequest) {
             const hasRecord = adapterPaper.title.trim() && adapterPaper.authors.some(
               author => author.trim() && author !== 'Unknown Author'
             ) && adapterPaper.confidenceScore >= 0.5;
+            const notListed = misses.length > 0 && misses.every((reason) => reason === 'not_listed');
             if (!crossrefData && !openalexData && hasRecord) {
               sendUpdate('metadata_only', 100,
-                'The publisher supplied this record, but we could not verify it independently. Check the source or retry later. No AI assessment was generated.',
-                { paper: validatedPaper, reason: 'unverified_metadata' });
+                notListed
+                  ? 'Crossref and OpenAlex do not list this paper yet, so we could not verify it. New papers can take a few days to appear.'
+                  : 'The services we use to verify papers did not respond. Retry in a few minutes to get an AI assessment.',
+                { paper: validatedPaper, reason: notListed ? 'not_listed_yet' : 'registries_unavailable' });
             } else {
               sendUpdate('error', 0, crossrefData || openalexData
                 ? 'The records did not match reliably. Check the title and DOI on the publisher page before retrying.'

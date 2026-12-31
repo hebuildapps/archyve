@@ -1,6 +1,6 @@
 import { NormalizedPaper } from '@archyve/shared';
 import { arxivIdFromDoi, bareDoi } from '../utils/doi';
-import { ENRICHMENT_CACHE } from './fetchCache';
+import { ENRICHMENT_CACHE, RegistryMiss } from './fetchCache';
 
 // Reject sparse, conflicting or excessive indexes instead of filling gaps with guesses.
 export function restoreAbstract(index: unknown): string | undefined {
@@ -37,7 +37,7 @@ function isRequestedWork(item: { doi?: unknown; ids?: { arxiv?: unknown } }, req
 /**
  * Fetch paper metadata from OpenAlex by DOI.
  */
-export async function fetchOpenAlexMetadata(doi: string): Promise<Partial<NormalizedPaper> | null> {
+export async function fetchOpenAlexMetadata(doi: string, onMiss?: (reason: RegistryMiss) => void): Promise<Partial<NormalizedPaper> | null> {
   const cleanDoi = doi.trim();
   // OpenAlex works URL format for DOIs
   const url = `https://api.openalex.org/works/https://doi.org/${encodeURIComponent(cleanDoi)}`;
@@ -52,6 +52,7 @@ export async function fetchOpenAlexMetadata(doi: string): Promise<Partial<Normal
     });
 
     if (!response.ok) {
+      onMiss?.(response.status === 404 ? 'not_listed' : 'unavailable');
       console.warn(`OpenAlex API responded with status ${response.status} for DOI ${cleanDoi}`);
       return null;
     }
@@ -60,7 +61,10 @@ export async function fetchOpenAlexMetadata(doi: string): Promise<Partial<Normal
 
     const title = item.title;
     
-    if (!isRequestedWork(item, cleanDoi) || typeof title !== 'string' || !title.trim()) return null;
+    if (!isRequestedWork(item, cleanDoi) || typeof title !== 'string' || !title.trim()) {
+      onMiss?.('not_listed');
+      return null;
+    }
 
     // Extract authors
     const authors: string[] = [];
@@ -88,6 +92,7 @@ export async function fetchOpenAlexMetadata(doi: string): Promise<Partial<Normal
     };
   } catch (error) {
     console.error(`OpenAlex lookup failed for DOI ${cleanDoi}:`, error);
+    onMiss?.('unavailable');
     return null;
   }
 }

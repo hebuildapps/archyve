@@ -1,4 +1,5 @@
 import { AIProvider } from './AIProvider';
+import { assertProviderOk, parseModelJson, PROVIDER_TIMEOUT_MS } from '../providerError';
 import { NormalizedPaper, ResearchResult, ResearchResultSchema } from '@archyve/shared';
 import { OpenAccessResult } from '../../enrichment/unpaywall';
 
@@ -156,6 +157,7 @@ CRITICAL PROVENANCE AND CLAIM SAFETY RULES:
 
     const response = await fetch(url, {
       method: 'POST',
+      signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
       headers: {
         'Content-Type': 'application/json',
       },
@@ -173,9 +175,7 @@ CRITICAL PROVENANCE AND CLAIM SAFETY RULES:
       }),
     });
 
-    if (!response.ok) {
-      throw new Error(`Gemini API error: ${response.statusText} (${response.status})`);
-    }
+    await assertProviderOk(response);
 
     const resJson = await response.json();
     const textOutput = resJson.candidates?.[0]?.content?.parts?.[0]?.text;
@@ -184,7 +184,7 @@ CRITICAL PROVENANCE AND CLAIM SAFETY RULES:
       throw new Error('Empty output from Gemini API');
     }
 
-    const parsedData = JSON.parse(textOutput);
+    const parsedData = parseModelJson(textOutput);
 
     // Post-generation validation layer: filter out any candidates not matching verified retrieval results
     const verifiedRelated: any[] = [];

@@ -1,4 +1,5 @@
 import { AIProvider } from './AIProvider';
+import { assertProviderOk, parseModelJson, PROVIDER_TIMEOUT_MS } from '../providerError';
 import { NormalizedPaper, ResearchResult, ResearchResultSchema } from '@archyve/shared';
 import { OpenAccessResult } from '../../enrichment/unpaywall';
 
@@ -97,6 +98,7 @@ Return the output matching the requested JSON structure strictly. Do not include
 
     const response = await fetch(url, {
       method: 'POST',
+      signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
       headers: {
         'Content-Type': 'application/json',
         'Authorization': `Bearer ${apiKey}`
@@ -112,9 +114,7 @@ Return the output matching the requested JSON structure strictly. Do not include
       })
     });
 
-    if (!response.ok) {
-      throw new Error(`Groq API error: ${response.statusText} (${response.status})`);
-    }
+    await assertProviderOk(response);
 
     const resJson = await response.json();
     const textOutput = resJson.choices?.[0]?.message?.content;
@@ -123,7 +123,7 @@ Return the output matching the requested JSON structure strictly. Do not include
       throw new Error('Empty output from Groq API');
     }
 
-    const parsedData = JSON.parse(textOutput);
+    const parsedData = parseModelJson(textOutput);
 
     // Sanitize outputs
     const verifiedRelated: any[] = [];

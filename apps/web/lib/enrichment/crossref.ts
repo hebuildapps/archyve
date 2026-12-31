@@ -1,11 +1,11 @@
 import { NormalizedPaper } from '@archyve/shared';
 import { bareDoi } from '../utils/doi';
-import { ENRICHMENT_CACHE } from './fetchCache';
+import { ENRICHMENT_CACHE, RegistryMiss } from './fetchCache';
 
 /**
  * Fetch paper metadata from Crossref by DOI.
  */
-export async function fetchCrossrefMetadata(doi: string): Promise<Partial<NormalizedPaper> | null> {
+export async function fetchCrossrefMetadata(doi: string, onMiss?: (reason: RegistryMiss) => void): Promise<Partial<NormalizedPaper> | null> {
   const cleanDoi = doi.trim();
   const url = `https://api.crossref.org/works/${encodeURIComponent(cleanDoi)}`;
   
@@ -19,6 +19,7 @@ export async function fetchCrossrefMetadata(doi: string): Promise<Partial<Normal
     });
 
     if (!response.ok) {
+      onMiss?.(response.status === 404 ? 'not_listed' : 'unavailable');
       console.warn(`Crossref API responded with status ${response.status} for DOI ${cleanDoi}`);
       return null;
     }
@@ -33,7 +34,10 @@ export async function fetchCrossrefMetadata(doi: string): Promise<Partial<Normal
     const title = rawTitle && rawSubtitle ? `${rawTitle}: ${rawSubtitle}` : rawTitle;
 
 
-    if (bareDoi(item.DOI) !== bareDoi(cleanDoi) || typeof title !== 'string' || !title.trim()) return null;
+    if (bareDoi(item.DOI) !== bareDoi(cleanDoi) || typeof title !== 'string' || !title.trim()) {
+      onMiss?.('not_listed');
+      return null;
+    }
 
     // Extract authors
     const authors: string[] = [];
@@ -69,6 +73,7 @@ export async function fetchCrossrefMetadata(doi: string): Promise<Partial<Normal
     };
   } catch (error) {
     console.error(`Crossref lookup failed for DOI ${cleanDoi}:`, error);
+    onMiss?.('unavailable');
     return null;
   }
 }

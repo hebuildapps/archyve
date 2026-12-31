@@ -40,9 +40,9 @@ test('generation preserves the verified record without caching or crediting an a
   for (const [reason, abstract, key, modelOutput] of [
     ['missing_abstract', '<p> </p>', 'test-key', ''],
     ['missing_key', 'Recorded abstract fixture.', '', ''],
-    ['provider_failed', 'Recorded abstract fixture.', 'test-key', ''],
-    ['provider_failed', 'Recorded abstract fixture.', 'test-key', '{'],
-    ['provider_failed', 'Recorded abstract fixture.', 'test-key', '{}'],
+    ['provider_down', 'Recorded abstract fixture.', 'test-key', ''],
+    ['invalid_output', 'Recorded abstract fixture.', 'test-key', '{'],
+    ['invalid_output', 'Recorded abstract fixture.', 'test-key', '{}'],
   ] as const) {
     output = modelOutput;
     const response = await POST(new NextRequest('https://example.test/api/research/generate', {

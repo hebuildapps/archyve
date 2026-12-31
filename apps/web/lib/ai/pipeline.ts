@@ -5,13 +5,14 @@ import { GroqProvider } from './providers/GroqProvider';
 
 import { fetchRelatedPapers } from '../enrichment/related';
 import { searchGithubImplementations } from '../enrichment/github';
+import { describeProviderError, ProviderFailure, toProviderError } from './providerError';
 
 const geminiProvider = new GeminiProvider();
 const groqProvider = new GroqProvider();
 
 type DossierOutcome =
   | { status: 'generated'; result: ResearchResult }
-  | { status: 'metadata_only'; reason: 'missing_key' | 'missing_abstract' | 'provider_failed'; message: string };
+  | { status: 'metadata_only'; reason: 'missing_key' | 'missing_abstract' | ProviderFailure; message: string };
 
 /**
  * Orchestrates AI Analysis by routing requests to the configured provider using the user's API Key.
@@ -69,11 +70,8 @@ export async function generateResearchDossier(
       throw new Error('Empty analysis');
     }
     return { status: 'generated', result };
-  } catch {
-    return {
-      status: 'metadata_only',
-      reason: 'provider_failed',
-      message: 'AI analysis was unavailable. Check your AI key and model in Settings or retry later.',
-    };
+  } catch (error) {
+    const failure = toProviderError(error);
+    return { status: 'metadata_only', reason: failure.reason, message: describeProviderError(failure) };
   }
 }
