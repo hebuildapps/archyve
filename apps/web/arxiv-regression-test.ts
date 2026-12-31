@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict';
 import { ArxivAdapter } from './lib/adapters/ArxivAdapter';
 import { validateAndMergeMetadata } from './lib/enrichment/validation';
 import { fetchOpenAlexMetadata } from './lib/enrichment/openalex';
@@ -12,6 +13,9 @@ async function runArxivRegressionTests() {
   // Test 1: URL Support & Parsing variants
   console.log('--- Test 1: URL Support & Variant Parsing ---');
   const urlVariants = [
+    { url: 'https://arxiv.org/html/2403.08299v1#S1', expectedId: '2403.08299' },
+    { url: 'https://arxiv.org/abs/1706.03762/?source=test', expectedId: '1706.03762' },
+    { url: 'https://arxiv.org.example.com/abs/1706.03762', expectedId: null, unsupported: true },
     { url: 'https://arxiv.org/abs/1706.03762', expectedId: '1706.03762' },
     { url: 'https://arxiv.org/abs/1706.03762v7', expectedId: '1706.03762' },
     { url: 'https://arxiv.org/pdf/1706.03762.pdf', expectedId: '1706.03762' },
@@ -37,6 +41,48 @@ async function runArxivRegressionTests() {
       console.log(`  ✔ Correctly parsed ${parsed.publisherId} from ${url}`);
     }
   }
+
+  const originalFetch = globalThis.fetch;
+  const canonical = 'https://arxiv.org/abs/1706.03762';
+  const pdf = 'https://arxiv.org/pdf/1706.03762v7.pdf';
+  const entry = '<entry><id>http://arxiv.org/abs/1706.03762v7</id><title>Attention Is All You Need</title><author><name>Ashish Vaswani</name></author></entry>';
+  const page = `<meta name="citation_title" content="Attention Is All You Need">
+    <meta name="citation_author" content="Ashish Vaswani">
+    <meta name="citation_arxiv_id" content="1706.03762">`;
+  try {
+    globalThis.fetch = async () => new Response(`<feed><title>arXiv Query</title>${entry}</feed>`);
+    const valid = await adapter.fetchMetadata(pdf);
+    assert.equal(valid?.title, 'Attention Is All You Need');
+    assert.equal(valid?.confidenceScore, 0.95);
+
+    for (const response of [
+      new Response('<feed><title>arXiv Query</title></feed>'),
+      new Response(entry.replace('Attention Is All You Need', 'Error')),
+      new Response(entry.replace('1706.03762', '2403.08299')),
+      new Response('Unavailable', { status: 503 }),
+    ]) {
+      const calls: string[] = [];
+      globalThis.fetch = async (input) => {
+        calls.push(String(input));
+        return calls.length === 1 ? response : new Response(page);
+      };
+      const fallback = await adapter.fetchMetadata(pdf);
+      assert.deepEqual(calls, ['https://export.arxiv.org/api/query?id_list=1706.03762', canonical]);
+      assert.equal(fallback?.url, canonical);
+      assert.equal(fallback?.title, 'Attention Is All You Need');
+      assert.equal(fallback?.doi, '10.48550/arXiv.1706.03762');
+      assert.equal(fallback?.confidenceScore, 0.6);
+    }
+
+    globalThis.fetch = async () => new Response(page, { status: 403 });
+    const unavailable = await adapter.fetchMetadata(pdf);
+    assert.equal(unavailable?.confidenceScore, 0.15);
+    assert.equal(unavailable?.abstract, null);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+  console.log('  ✔ Atom identity and canonical abstract fallback fixtures passed.');
+  if (process.argv.includes('--offline')) return;
 
   // Test 2: Live Metadata Fetch for failing URL https://arxiv.org/abs/1706.03762
   console.log('\n--- Test 2: Live Metadata Fetch (1706.03762 - Attention Is All You Need) ---');
