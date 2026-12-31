@@ -21,45 +21,23 @@ export interface ExtractedMeta {
 }
 
 export function extractAcademicMetaTags(html: string): ExtractedMeta {
-  const getMetaContent = (name: string): string | null => {
-    // Try multiple regex patterns to capture different meta tag variations
-    const patterns = [
-      new RegExp(`<meta\\s+[^>]*name=["']${name}["']\\s+[^>]*content=["']([^"']+)["']`, 'i'),
-      new RegExp(`<meta\\s+[^>]*content=["']([^"']+)["']\\s+[^>]*name=["']${name}["']`, 'i'),
-      new RegExp(`<meta\\s+[^>]*property=["']${name}["']\\s+[^>]*content=["']([^"']+)["']`, 'i'),
-    ];
-
-    for (const pattern of patterns) {
-      const match = html.match(pattern);
-      if (match && match[1]) {
-        return decodeHtmlEntities(match[1].trim());
-      }
+  // A quote inside a value only terminates it when it matches the opening quote.
+  const values = new Map<string, string[]>();
+  for (const tag of html.matchAll(/<meta\s+(?:"[^"]*"|'[^']*'|[^'"><])*>/gi)) {
+    const attrs = new Map<string, string>();
+    for (const match of tag[0].matchAll(/\s+([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/g)) {
+      attrs.set(match[1].toLowerCase(), match[2] ?? match[3] ?? match[4]);
     }
-    return null;
-  };
-
-  const getMultipleMetaContents = (name: string): string[] => {
-    const list: string[] = [];
-    const patterns = [
-      new RegExp(`<meta\\s+[^>]*name=["']${name}["']\\s+[^>]*content=["']([^"']+)["']`, 'gi'),
-      new RegExp(`<meta\\s+[^>]*content=["']([^"']+)["']\\s+[^>]*name=["']${name}["']`, 'gi'),
-    ];
-
-    for (const pattern of patterns) {
-      let match;
-      // Reset regex index
-      pattern.lastIndex = 0;
-      while ((match = pattern.exec(html)) !== null) {
-        if (match[1]) {
-          const val = decodeHtmlEntities(match[1].trim());
-          if (!list.includes(val)) {
-            list.push(val);
-          }
-        }
-      }
-    }
-    return list;
-  };
+    const key = (attrs.get('name') || attrs.get('property'))?.toLowerCase();
+    const content = attrs.get('content')?.trim();
+    if (!key || !content) continue;
+    const list = values.get(key) ?? [];
+    const value = decodeHtmlEntities(content);
+    if (!list.includes(value)) list.push(value);
+    values.set(key, list);
+  }
+  const getMultipleMetaContents = (name: string) => values.get(name.toLowerCase()) ?? [];
+  const getMetaContent = (name: string) => getMultipleMetaContents(name)[0] ?? null;
 
   // 1. Title
   const title = getMetaContent('citation_title') || getMetaContent('og:title') || getMetaContent('dc.title');
