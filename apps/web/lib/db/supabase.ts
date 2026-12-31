@@ -106,7 +106,8 @@ export async function getStoredPaper(url: string, doi?: string | null): Promise<
       researchContext: resultDb.research_context,
       relatedConcepts: resultDb.related_concepts,
       relatedPapers: resultDb.related_papers || [],
-      implementations: resultDb.implementations || [],
+      // Links saved before evidence was recorded came from a title search, which was often wrong.
+      implementations: (resultDb.implementations || []).filter((link: { evidence?: string }) => link.evidence),
       sources: sources,
     };
 

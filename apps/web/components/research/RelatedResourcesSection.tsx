@@ -14,6 +14,7 @@ export interface Implementation {
   url: string;
   type: 'github' | 'official' | 'dataset' | 'other';
   stars?: number | null;
+  evidence?: string;
 }
 
 interface RelatedResourcesSectionProps {
@@ -60,12 +61,15 @@ export function RelatedResourcesSection({
                     <BookOpen className="w-5 h-5 text-foreground shrink-0" />
                   )}
                   <div className="min-w-0">
-                    <div className="text-[11px] font-mono text-muted-foreground capitalize">
-                      {impl.type} Implementation
+                    <div className="text-[11px] font-mono text-muted-foreground">
+                      {impl.type === 'github' ? 'GitHub' : impl.type === 'dataset' ? 'Data' : 'Link'}
                     </div>
                     <div className="text-sm font-semibold text-foreground truncate group-hover:text-brand-primary transition-colors">
                       {impl.name}
                     </div>
+                    {impl.evidence && (
+                      <p className="text-xs text-muted-foreground leading-relaxed mt-1 line-clamp-3" title={impl.evidence}>{impl.evidence}</p>
+                    )}
                   </div>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">

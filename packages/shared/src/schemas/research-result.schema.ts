@@ -34,6 +34,8 @@ export const ResearchResultSchema = z.object({
       url: z.string().url(),
       type: z.enum(['github', 'official', 'dataset', 'other']),
       stars: z.number().nullable().optional(),
+      /** Why this link is shown: the paper's own sentence, or what the repository says. */
+      evidence: z.string().optional(),
     })
   ).default([]),
   sources: z.array(SourceSchema).default([]),

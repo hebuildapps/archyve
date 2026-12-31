@@ -1,94 +1,52 @@
-import { Source } from '@archyve/shared';
+import type { ResearchResult } from '@archyve/shared';
+import { fetchArxivText } from '../fulltext/arxivHtml';
+import { findStatedCode } from '../fulltext/statedCode';
 import { ENRICHMENT_CACHE } from './fetchCache';
 
-export interface GithubRepoResult {
-  name: string;
-  url: string;
-  type: 'github';
-  stars: number;
-  description: string;
+export type Implementation = ResearchResult['implementations'][number];
+
+const ARXIV_DOI = /^10\.48550\/arxiv\.(.+)$/i;
+const ARXIV_URL = /arxiv\.org\/(?:abs|pdf|html)\/([^?#]+?)(?:v\d+)?(?:\.pdf)?$/i;
+
+export function arxivIdOf(paper: { doi?: string | null; url: string }): string | null {
+  return paper.doi?.match(ARXIV_DOI)?.[1].replace(/v\d+$/, '') ?? paper.url.match(ARXIV_URL)?.[1] ?? null;
 }
 
+// Words that say what a paper is about too loosely to tie a repository name to it.
+const GENERIC = new Set(['deep', 'learning', 'machine', 'neural', 'network', 'networks', 'model', 'models', 'language', 'large', 'data', 'analysis',
+  'using', 'with', 'from', 'based', 'method', 'methods', 'system', 'systems', 'theory', 'study', 'research', 'paper', 'science', 'nature', 'towards',
+  'image', 'images', 'recognition', 'training', 'prediction', 'review', 'survey', 'approach', 'framework', 'code', 'python', 'open']);
+
 /**
- * Searches GitHub for repositories related to the paper title.
- * Validates the candidates before returning them.
+ * Repositories whose README gives this paper's identifier and whose name shares a distinctive word
+ * with the title. A title search alone returned unrelated projects for short titles.
  */
-export async function searchGithubImplementations(title: string): Promise<GithubRepoResult[]> {
-  if (!title || title.startsWith('IEEE Document')) {
+async function searchByIdentifier(identifier: string, title: string): Promise<Implementation[]> {
+  const words = title.toLowerCase().match(/[\p{L}\p{N}]{4,}/gu)?.filter((word) => !GENERIC.has(word)) ?? [];
+  if (words.length === 0) return [];
+  const query = encodeURIComponent(`"${identifier.replace(/["\\]/g, '')}" in:readme`);
+  const response = await fetch(`https://api.github.com/search/repositories?q=${query}&sort=stars&per_page=10`, {
+    ...ENRICHMENT_CACHE,
+    headers: { 'User-Agent': 'ArchyveResearchAgent/2.0 (mailto:hello@archyve.app)' },
+  });
+  if (!response.ok) {
+    console.warn(`GitHub search API returned status ${response.status}`);
     return [];
   }
+  const items: { full_name?: string; html_url?: string; stargazers_count?: number }[] = (await response.json()).items ?? [];
+  return items.flatMap(({ full_name: name, html_url: url, stargazers_count: stars }) => {
+    const repository = name?.split('/')[1]?.toLowerCase();
+    if (!name || !repository || !url?.startsWith('https://github.com/') || !words.some((word) => repository.includes(word))) return [];
+    return [{ name, url, type: 'github' as const, stars: stars ?? null, evidence: `Its README gives this paper's identifier, ${identifier}. It may not be by the authors.` }];
+  }).slice(0, 2);
+}
 
-  // Clean the title and construct a query with key terms
-  // Remove common stop words and punctuation
-  const cleanTerms = title
-    .toLowerCase()
-    .replace(/[^a-z0-9\s-]/g, '')
-    .split(/\s+/)
-    .filter(word => word.length > 3 && !['with', 'from', 'that', 'this', 'their', 'using', 'mixer', 'mixer', 'power', 'high', 'excellent'].includes(word));
-
-  // Take up to 4 significant terms to query GitHub
-  const queryTerms = cleanTerms.slice(0, 4);
-  if (queryTerms.length === 0) return [];
-
-  const query = queryTerms.join(' ');
-  const url = `https://api.github.com/search/repositories?q=${encodeURIComponent(query)}&per_page=5`;
-
-  try {
-    const res = await fetch(url, {
-      ...ENRICHMENT_CACHE,
-      headers: {
-        'User-Agent': 'ArchyveResearchAgent/2.0 (mailto:hello@archyve.app)',
-      },
-    });
-
-    if (!res.ok) {
-      console.warn(`GitHub search API returned status ${res.status}`);
-      return [];
-    }
-
-    const data = await res.json();
-    if (!data.items || !Array.isArray(data.items)) {
-      return [];
-    }
-
-    const validated: GithubRepoResult[] = [];
-
-    // Verify candidates
-    for (const item of data.items) {
-      const name = item.full_name || item.name;
-      const htmlUrl = item.html_url;
-      const description = item.description || '';
-      const stars = item.stargazers_count || 0;
-
-      if (!htmlUrl || !htmlUrl.startsWith('https://github.com/')) {
-        continue;
-      }
-
-      // Check keyword match in name or description to prevent completely unrelated repos
-      const nameLower = name.toLowerCase();
-      const descLower = description.toLowerCase();
-      
-      // Require at least two of the query terms to match name or description
-      const matches = queryTerms.filter(term => nameLower.includes(term) || descLower.includes(term));
-      
-      if (matches.length >= 2) {
-        validated.push({
-          name,
-          url: htmlUrl,
-          type: 'github',
-          stars,
-          description,
-        });
-      }
-    }
-
-    // Sort descending by stars so highest-starred repositories appear first
-    validated.sort((a, b) => (b.stars || 0) - (a.stars || 0));
-
-    return validated;
-  } catch (error) {
-
-    console.error('GitHub search failed:', error);
-    return [];
-  }
+/** Code and data for a paper, each with the reason it is shown. Links the paper itself gives come first and are enough. */
+export async function findImplementations(paper: { title: string; doi?: string | null; url: string }): Promise<Implementation[]> {
+  const arxivId = arxivIdOf(paper);
+  const text = arxivId ? await fetchArxivText(arxivId) : null;
+  const stated = text ? findStatedCode(text).map(({ name, url, type, sentence }) => ({ name, url, type, evidence: sentence })) : [];
+  if (stated.length > 0) return stated;
+  const identifier = arxivId ?? paper.doi;
+  return identifier ? searchByIdentifier(identifier, paper.title) : [];
 }

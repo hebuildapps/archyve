@@ -4,7 +4,7 @@ import { GeminiProvider } from './providers/GeminiProvider';
 import { GroqProvider } from './providers/GroqProvider';
 
 import { fetchRelatedPapers } from '../enrichment/related';
-import { searchGithubImplementations } from '../enrichment/github';
+import { findImplementations } from '../enrichment/github';
 import { groundResult } from './grounding';
 import { describeProviderError, ProviderError, ProviderFailure, toProviderError } from './providerError';
 
@@ -49,7 +49,7 @@ export async function generateResearchDossier(
       console.error('Related papers retrieval failed:', err);
       return [];
     }),
-    searchGithubImplementations(paper.title).catch((err) => {
+    findImplementations(paper).catch((err) => {
       console.error('GitHub implementations retrieval failed:', err);
       return [];
     }),
@@ -66,7 +66,8 @@ export async function generateResearchDossier(
       relatedPapers,
       implementations
     );
-    const grounded = groundResult(result, paper);
+    // The links were found and checked before the model ran, so it does not choose among them.
+    const grounded = groundResult({ ...result, implementations }, paper);
     if (!grounded) throw new ProviderError('invalid_output');
     return { status: 'generated', result: grounded };
   } catch (error) {
