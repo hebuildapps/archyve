@@ -24,15 +24,10 @@ export interface CachedPaperData {
   result: ResearchResult;
 }
 
-/**
- * Normalizes DOIs or publisher IDs to use as safe cache keys
- */
-export function getCacheKey(identifier: string): string {
-  const normalized = identifier
-    .toLowerCase()
-    .trim()
-    .replace(/[^a-z0-9_-]/g, '_');
-  return `paper:${normalized}`;
+// Version away from keys that conflated numeric publisher IDs and stripped DOI punctuation.
+export function getCacheKey(identifier: string, namespace: string): string {
+  const value = namespace === 'doi' ? identifier.trim().toLowerCase() : identifier;
+  return `paper:v2:${namespace}:${encodeURIComponent(value)}`;
 }
 
 export async function getCachedResult(key: string): Promise<CachedPaperData | null> {

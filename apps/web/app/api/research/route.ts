@@ -50,7 +50,8 @@ export async function POST(req: NextRequest) {
           const urlIdentifiers = adapter.parseUrl(url);
           console.log('>> RESEARCH ROUTE START. identifiers:', JSON.stringify(urlIdentifiers));
           const identifierKey = urlIdentifiers.doi || urlIdentifiers.publisherId || url;
-          const cacheKey = getCacheKey(identifierKey);
+          const cacheKey = getCacheKey(identifierKey,
+            urlIdentifiers.doi ? 'doi' : urlIdentifiers.publisherId ? adapter.name : 'url');
           
           sendUpdate('cache', 2, 'Checking cache & database persistence...');
 

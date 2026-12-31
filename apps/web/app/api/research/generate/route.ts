@@ -219,9 +219,9 @@ export async function POST(req: NextRequest) {
           
           // Cache under multiple keys to ensure page refresh can find it by URL or publisherId
           const cacheKeysToSet = new Set<string>();
-          if (doi) cacheKeysToSet.add(getCacheKey(doi));
-          if (urlIdentifiers.publisherId) cacheKeysToSet.add(getCacheKey(urlIdentifiers.publisherId));
-          cacheKeysToSet.add(getCacheKey(paper.url));
+          if (doi) cacheKeysToSet.add(getCacheKey(doi, 'doi'));
+          if (urlIdentifiers.publisherId) cacheKeysToSet.add(getCacheKey(urlIdentifiers.publisherId, adapter.name));
+          cacheKeysToSet.add(getCacheKey(paper.url, 'url'));
 
           for (const key of cacheKeysToSet) {
             console.log('>> Setting Redis cache key:', key);
