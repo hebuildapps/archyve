@@ -11,11 +11,12 @@ export class IEEEAdapter implements PublisherAdapter {
       const parsed = new URL(url);
       if (!['http:', 'https:'].includes(parsed.protocol) || parsed.username || parsed.password || parsed.port) return null;
       if (parsed.hostname !== 'ieeexplore.ieee.org') return null;
-      const document = parsed.pathname.match(/^\/(?:abstract\/)?document\/(\d+)\/?$/);
+      // Links copied from text often end in a bracket, comma or invisible space. Ignore what follows the number.
+      const document = parsed.pathname.match(/^\/(?:abstract\/)?document\/(\d+)(?![a-z\d])/i);
       const numbers = parsed.searchParams.getAll('arnumber');
-      const isStamp = /^\/stamp\/stamp(?:\.jsp|PDF\/getPDF\.jsp)$/.test(parsed.pathname);
-      const publisherId = document?.[1] ?? (isStamp && numbers.length === 1 ? numbers[0] : null);
-      if (!publisherId || !/^\d+$/.test(publisherId)) return null;
+      const usesArticleNumber = /^\/(?:stamp\/stamp(?:\.jsp|PDF\/getPDF\.jsp)|xpl\/articleDetails\.jsp)$/.test(parsed.pathname);
+      const publisherId = document?.[1] ?? (usesArticleNumber && numbers.length === 1 ? numbers[0].match(/^(\d+)(?![a-z\d])/i)?.[1] : null);
+      if (!publisherId) return null;
       return { publisherId, doi: null, url: `https://ieeexplore.ieee.org/document/${publisherId}` };
     } catch {
       return null;

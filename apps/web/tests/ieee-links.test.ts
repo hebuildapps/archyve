@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { IEEEAdapter } from './lib/adapters/IEEEAdapter';
+import { IEEEAdapter } from '../lib/adapters/IEEEAdapter';
 
 test('IEEE link variants resolve to a single HTML record', async (t) => {
   const adapter = new IEEEAdapter();
@@ -11,7 +11,15 @@ test('IEEE link variants resolve to a single HTML record', async (t) => {
   assert.deepEqual(adapter.parseUrl(variant), adapter.parseUrl(canonical));
   assert.equal(adapter.supports(canonical.replace(new URL(canonical).host, '$&.invalid')), false);
   assert.equal(adapter.supports(canonical.replace('https:', 'ftp:')), false);
-  assert.equal(adapter.supports(canonical + '/other'), false);
+  for (const link of [
+    canonical + '/authors#authors',
+    canonical + '/references',
+    'https://ieeexplore.ieee.org/abstract/document/5764505/figures',
+    'https://ieeexplore.ieee.org/xpl/articleDetails.jsp?arnumber=5764505',
+    canonical + ')', canonical + ',', canonical + '.', canonical + '%20', canonical + '%E2%80%8B', canonical + '&tag=1', variant + ')',
+  ]) assert.deepEqual(adapter.parseUrl(link), adapter.parseUrl(canonical), link);
+  assert.equal(adapter.supports(canonical + 'abc'), false);
+  assert.equal(adapter.supports('https://ieeexplore.ieee.org/xpl/conhome.jsp?arnumber=5764505'), false);
   assert.equal(adapter.parseUrl('https://ieeexplore.ieee.org/abstract/document/5764505').publisherId, '5764505');
   assert.equal(adapter.supports(variant + '&arnumber=1'), false);
 
