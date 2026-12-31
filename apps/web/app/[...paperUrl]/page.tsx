@@ -1,7 +1,7 @@
 'use client';
 export const dynamic = 'force-dynamic';
 
-import React, { useEffect, useState, useRef } from 'react';
+import React, { useCallback, useEffect, useState, useRef } from 'react';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { ResearchResult, NormalizedPaper } from '@archyve/shared';
 import { keyStore } from '@/lib/security/AIKeyStore';
@@ -16,6 +16,7 @@ import { SourcesSection } from '@/components/research/SourcesSection';
 import { LoadingSkeleton, LoadingStep } from '@/components/research/LoadingSkeleton';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { AlertCircle, ArrowLeft, Key, Lock, Settings } from 'lucide-react';
+import { FeedbackToast } from '@/components/FeedbackToast';
 import { Chatbox } from '@/components/research/Chatbox';
 import { TextSelectionMenu } from '@/components/research/TextSelectionMenu';
 
@@ -29,6 +30,25 @@ export default function ResearchDossierPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [showFeedbackToast, setShowFeedbackToast] = useState(false);
+  const [screenshot, setScreenshot] = useState<string | null>(null);
+  const errorViewRef = useRef<HTMLElement>(null);
+  const closeFeedback = useCallback(() => setShowFeedbackToast(false), []);
+
+  // Capture the page before the toast opens, so the toast is not in the picture
+  const openFeedback = async () => {
+    if (showFeedbackToast) return;
+    let image: string | null = null;
+    try {
+      const { domToJpeg } = await import('modern-screenshot');
+      if (errorViewRef.current) {
+        image = await domToJpeg(errorViewRef.current, { quality: 0.85, backgroundColor: '#0d0d0f', timeout: 5000 });
+      }
+    } catch (err) {
+      console.error('Could not capture a screenshot:', err);
+    }
+    setScreenshot(image);
+    setShowFeedbackToast(true);
+  };
 
   // Auth & API Key states
   const [isAuthenticated, setIsAuthenticated] = useState(false);
@@ -417,7 +437,7 @@ export default function ResearchDossierPage() {
   // Error View with Retry and Feedback Toast
   if (error) {
     return (
-      <main className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-[#0d0d0f] select-none text-white px-4">
+      <main ref={errorViewRef} className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-[#0d0d0f] select-none text-white px-4">
         <div className="flex flex-col items-center max-w-md w-full text-center">
           {/* Brand Emblem */}
           <div className="flex items-center justify-center mb-6">
@@ -449,7 +469,7 @@ export default function ResearchDossierPage() {
               Retry
             </button>
             <button
-              onClick={() => setShowFeedbackToast(true)}
+              onClick={openFeedback}
               className="px-5 py-2 rounded-xl text-xs font-medium bg-white/[0.08] hover:bg-white/[0.12] text-[#f5f5f7] border border-white/[0.08] transition-colors cursor-pointer"
             >
               Send Feedback
@@ -464,36 +484,14 @@ export default function ResearchDossierPage() {
           </button>
         </div>
 
-        {/* Feedback Support Toast - Stays in place, no auto-dismiss */}
         {showFeedbackToast && (
-          <div className="fixed bottom-6 right-6 z-[9999] max-w-[420px] w-full p-4 rounded-2xl bg-[#0f1117] border border-[#232733] shadow-2xl">
-            <div className="flex items-start gap-3">
-              <span className="text-lg leading-none select-none">🙌</span>
-              <div className="flex-1 text-left">
-                <h4 className="text-[13px] font-semibold text-[#f5f5f7] leading-tight">
-                  Got feedback or need support?
-                </h4>
-                <p className="text-xs text-[#9aa2b1] mt-1 leading-relaxed">
-                  We&apos;re here to help! Please reach out to{' '}
-                  <a
-                    href="mailto:archyveai@gmail.com"
-                    className="text-[#7c8cff] underline hover:text-[#99a6ff] transition-colors cursor-pointer"
-                  >
-                    archyveai@gmail.com
-                  </a>
-                </p>
-              </div>
-              <button
-                onClick={() => setShowFeedbackToast(false)}
-                className="text-[#636369] hover:text-[#f5f5f7] text-xs transition-colors p-1 cursor-pointer"
-                aria-label="Close"
-              >
-                ✕
-              </button>
-            </div>
-          </div>
+          <FeedbackToast
+            screenshot={screenshot}
+            paperUrl={paperUrl}
+            errorMessage={error}
+            onClose={closeFeedback}
+          />
         )}
-
       </main>
     );
   }
