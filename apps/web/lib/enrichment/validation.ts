@@ -197,6 +197,13 @@ export function validateAndMergeMetadata(
       merged.abstract = apiMatch.abstract;
     }
 
+    // Crossref often lacks an abstract. Only use OpenAlex evidence for the same matched DOI.
+    if (!merged.abstract?.trim() && openalexMatch && openalex?.abstract && merged.doi &&
+        openalex.doi?.toLowerCase() === merged.doi.toLowerCase() &&
+        getTitleSimilarity(merged.title, openalex.title || '') > 0.7) {
+      merged.abstract = openalex.abstract;
+    }
+
     // Set high confidence since we verified across independent databases
     merged.confidenceScore = 0.95;
   } else {

@@ -2,6 +2,26 @@ import { NormalizedPaper } from '@archyve/shared';
 import { arxivIdFromDoi, bareDoi } from '../utils/doi';
 import { ENRICHMENT_CACHE } from './fetchCache';
 
+// Reject sparse, conflicting or excessive indexes instead of filling gaps with guesses.
+export function restoreAbstract(index: unknown): string | undefined {
+  if (!index || typeof index !== 'object' || Array.isArray(index)) return;
+  const words = new Map<number, string>();
+  for (const [word, positions] of Object.entries(index)) {
+    if (!word.trim() || !Array.isArray(positions)) return;
+    for (const position of positions) {
+      if (!Number.isInteger(position) || position < 0 || position >= 20000 || words.has(position)) return;
+      words.set(position, word);
+    }
+  }
+  const ordered: string[] = [];
+  for (let i = 0; i < words.size; i++) {
+    const word = words.get(i);
+    if (!word) return;
+    ordered.push(word);
+  }
+  return ordered.join(' ') || undefined;
+}
+
 /**
  * OpenAlex files a preprint under its journal DOI once published (BERT is one example), so a
  * different DOI is only accepted when the record itself lists the requested arXiv ID.
@@ -64,7 +84,7 @@ export async function fetchOpenAlexMetadata(doi: string): Promise<Partial<Normal
       publisher: item.primary_location?.source?.host_organization_name || undefined,
       publicationYear,
       venue,
-      abstract: item.abstract || undefined, // Note: OpenAlex abstracts might be stored as an inverted index, so this is a partial helper
+      abstract: (typeof item.abstract === 'string' && item.abstract.trim()) || restoreAbstract(item.abstract_inverted_index),
     };
   } catch (error) {
     console.error(`OpenAlex lookup failed for DOI ${cleanDoi}:`, error);
