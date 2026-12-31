@@ -77,7 +77,11 @@ export function extractAcademicMetaTags(html: string): ExtractedMeta {
   const venue = getMetaContent('citation_journal_title') || getMetaContent('citation_conference_title') || getMetaContent('citation_technical_report_institution');
 
   // 7. Abstract
-  const abstract = getMetaContent('citation_abstract') || getMetaContent('description') || getMetaContent('og:description');
+  // Bot checks and error pages also carry descriptions ("Checking your browser…"), so a general
+  // description only counts on a page that identifies itself as a paper.
+  const isPaperPage = Boolean(getMetaContent('citation_title') || getMetaContent('dc.title'));
+  const abstract = getMetaContent('citation_abstract') ||
+    (isPaperPage ? getMetaContent('description') || getMetaContent('og:description') : null);
 
   return {
     title,
