@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import { restoreAbstract } from './lib/enrichment/openalex';
-import { validateAndMergeMetadata } from './lib/enrichment/validation';
+import { restoreAbstract } from '../lib/enrichment/openalex';
+import { validateAndMergeMetadata } from '../lib/enrichment/validation';
 
 const paper = {url:'https://arxiv.org/abs/1706.03762', title:'Attention Is All You Need',
   doi:'10.48550/arXiv.1706.03762', authors:['Ashish Vaswani'], publisher:'arXiv', confidenceScore:.9};
