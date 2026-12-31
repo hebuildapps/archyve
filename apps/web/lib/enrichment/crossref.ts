@@ -1,4 +1,5 @@
 import { NormalizedPaper } from '@archyve/shared';
+import { bareDoi } from '../utils/doi';
 import { ENRICHMENT_CACHE } from './fetchCache';
 
 /**
@@ -32,10 +33,7 @@ export async function fetchCrossrefMetadata(doi: string): Promise<Partial<Normal
     const title = rawTitle && rawSubtitle ? `${rawTitle}: ${rawSubtitle}` : rawTitle;
 
 
-    const returned = item.DOI;
-    if (typeof returned !== 'string' ||
-        returned.replace(/^https?:\/\/(?:dx\.)?doi\.org\//i, '').trim().toLowerCase() !== cleanDoi.toLowerCase() ||
-        typeof title !== 'string' || !title.trim()) return null;
+    if (bareDoi(item.DOI) !== bareDoi(cleanDoi) || typeof title !== 'string' || !title.trim()) return null;
 
     // Extract authors
     const authors: string[] = [];

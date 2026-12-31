@@ -1,5 +1,18 @@
 import { NormalizedPaper } from '@archyve/shared';
+import { arxivIdFromDoi, bareDoi } from '../utils/doi';
 import { ENRICHMENT_CACHE } from './fetchCache';
+
+/**
+ * OpenAlex files a preprint under its journal DOI once published (BERT is one example), so a
+ * different DOI is only accepted when the record itself lists the requested arXiv ID.
+ */
+function isRequestedWork(item: { doi?: unknown; ids?: { arxiv?: unknown } }, requested: string): boolean {
+  if (bareDoi(item.doi) && bareDoi(item.doi) === bareDoi(requested)) return true;
+  const arxivId = arxivIdFromDoi(requested);
+  const listed = item.ids?.arxiv;
+  return Boolean(arxivId && typeof listed === 'string' &&
+    listed.toLowerCase().replace(/^https?:\/\/arxiv\.org\/abs\//, '').replace(/v\d+$/, '') === arxivId);
+}
 
 /**
  * Fetch paper metadata from OpenAlex by DOI.
@@ -27,10 +40,7 @@ export async function fetchOpenAlexMetadata(doi: string): Promise<Partial<Normal
 
     const title = item.title;
     
-    const returned = item.doi;
-    if (typeof returned !== 'string' ||
-        returned.replace(/^https?:\/\/(?:dx\.)?doi\.org\//i, '').trim().toLowerCase() !== cleanDoi.toLowerCase() ||
-        typeof title !== 'string' || !title.trim()) return null;
+    if (!isRequestedWork(item, cleanDoi) || typeof title !== 'string' || !title.trim()) return null;
 
     // Extract authors
     const authors: string[] = [];

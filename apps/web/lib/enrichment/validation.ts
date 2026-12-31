@@ -34,6 +34,9 @@ export function normalizeScholarlyTitle(title?: string | null): string {
     .trim();
 }
 
+// Scripts written without spaces between words are compared by pairs of characters.
+const UNSPACED = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}]/u;
+
 /**
  * Calculates string overlap similarity (Jaccard-like index on word sets) with scholarly title normalization.
  */
@@ -41,13 +44,13 @@ export function getTitleSimilarity(t1: string, t2: string): number {
   const norm1 = normalizeScholarlyTitle(t1);
   const norm2 = normalizeScholarlyTitle(t2);
 
-  const clean = (s: string) =>
-    s
-      .toLowerCase()
-      .replace(/[^a-z0-9\sμ]/g, '')
-      .split(/\s+/)
-      .filter((w) => w.length > 1);
+  // Compare letters and digits of any script, ignoring accents.
+  const letters = (s: string) => s.normalize('NFKD').toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, '').trim();
+  const clean = (s: string) => letters(s).split(/\s+/).flatMap((word) => UNSPACED.test(word)
+    ? Array.from({ length: Math.max(1, word.length - 1) }, (_, i) => word.slice(i, i + 2))
+    : word.length > 1 ? [word] : []);
 
+  if (letters(norm1) && letters(norm1) === letters(norm2)) return 1;
   const w1 = new Set(clean(norm1));
   const w2 = new Set(clean(norm2));
 
