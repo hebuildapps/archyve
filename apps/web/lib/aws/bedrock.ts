@@ -45,11 +45,10 @@ export interface DossierContextData {
       doi?: string;
     }>;
     implementations?: Array<{
-      title: string;
-      repoUrl: string;
-      stars?: number;
-      language?: string;
-      isOfficial?: boolean;
+      name: string;
+      url: string;
+      type?: string;
+      stars?: number | null;
     }>;
     sources?: Array<{
       name: string;
@@ -197,11 +196,7 @@ export function buildDossierSystemPrompt(dossier?: DossierContextData): string {
     if (result.implementations && result.implementations.length > 0) {
       sections.push('## Open-Source Code Implementations');
       result.implementations.forEach((impl) => {
-        const repoLink = `[${impl.title}](${impl.repoUrl})`;
-        const stars = impl.stars !== undefined ? ` [★ ${impl.stars}]` : '';
-        const lang = impl.language ? ` (${impl.language})` : '';
-        const official = impl.isOfficial ? ' [Official]' : '';
-        sections.push(`- ${repoLink}${official}${stars}${lang}`);
+        sections.push(`- [${impl.name}](${impl.url})${impl.stars ? ` [★ ${impl.stars}]` : ''}`);
       });
       sections.push('');
     }

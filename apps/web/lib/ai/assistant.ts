@@ -101,6 +101,7 @@ export function buildAssistantSystemPrompt(dossier?: DossierContextData): string
     '3. When referencing external links, papers, or code repositories, format them as clean markdown links: `[Anchor Text](URL)`.',
     '4. When answering follow-up questions, maintain continuous sequence and cross-reference previous turns accurately.',
     '5. If the researcher attaches an image or highlights a specific quote from the paper, prioritize analyzing that exact excerpt.',
+    '6. You have only the notes below, not the full paper. When the answer is not in them, say so plainly. Never supply a result, number, dataset or method that they do not state, and say when you are using general knowledge instead.',
     '',
     '--- DOSSIER BACKGROUND DATA START ---',
   ];
@@ -180,11 +181,7 @@ export function buildAssistantSystemPrompt(dossier?: DossierContextData): string
     if (result.implementations && result.implementations.length > 0) {
       sections.push('## Open-Source Code Implementations');
       result.implementations.forEach((impl) => {
-        const repoLink = `[${impl.title}](${impl.repoUrl})`;
-        const stars = impl.stars !== undefined ? ` [★ ${impl.stars}]` : '';
-        const lang = impl.language ? ` (${impl.language})` : '';
-        const official = impl.isOfficial ? ' [Official]' : '';
-        sections.push(`- ${repoLink}${official}${stars}${lang}`);
+        sections.push(`- [${impl.name}](${impl.url})${impl.stars ? ` [★ ${impl.stars}]` : ''}`);
       });
       sections.push('');
     }
