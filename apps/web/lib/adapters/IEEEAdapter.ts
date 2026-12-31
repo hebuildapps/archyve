@@ -9,8 +9,10 @@ export class IEEEAdapter implements PublisherAdapter {
   private resolve(url: string) {
     try {
       const parsed = new URL(url);
-      if (!['http:', 'https:'].includes(parsed.protocol) || parsed.username || parsed.password || parsed.port) return null;
-      if (parsed.hostname !== 'ieeexplore.ieee.org') return null;
+      if (!['http:', 'https:'].includes(parsed.protocol) || parsed.username || parsed.password) return null;
+      // Library proxies add their own address after the publisher's, sometimes with a port. Only the article ID
+      // is read from such a link: the page itself is always fetched from the publisher.
+      if (!/^ieeexplore\.ieee\.org(?:\.|$)/.test(parsed.hostname)) return null;
       // Links copied from text often end in a bracket, comma or invisible space. Ignore what follows the number.
       const document = parsed.pathname.match(/^\/(?:abstract\/)?document\/(\d+)(?![a-z\d])/i);
       const numbers = parsed.searchParams.getAll('arnumber');
