@@ -11,6 +11,7 @@ export async function fetchCrossrefMetadata(doi: string): Promise<Partial<Normal
   try {
     const response = await fetch(url, {
       ...ENRICHMENT_CACHE,
+      signal: AbortSignal.timeout(6500),
       headers: {
         'User-Agent': 'ArchyveResearchAgent/2.0 (mailto:hello@archyve.app)',
       },
@@ -30,6 +31,11 @@ export async function fetchCrossrefMetadata(doi: string): Promise<Partial<Normal
     const rawSubtitle = Array.isArray(item.subtitle) && item.subtitle.length > 0 ? item.subtitle[0] : null;
     const title = rawTitle && rawSubtitle ? `${rawTitle}: ${rawSubtitle}` : rawTitle;
 
+
+    const returned = item.DOI;
+    if (typeof returned !== 'string' ||
+        returned.replace(/^https?:\/\/(?:dx\.)?doi\.org\//i, '').trim().toLowerCase() !== cleanDoi.toLowerCase() ||
+        typeof title !== 'string' || !title.trim()) return null;
 
     // Extract authors
     const authors: string[] = [];

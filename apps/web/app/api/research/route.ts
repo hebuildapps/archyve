@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { PaperRequestSchema } from '@archyve/shared';
-import { getAdapterForUrl } from '@/lib/adapters';
+import { DoiAdapter, getAdapterForUrl } from '@/lib/adapters';
 import {
   getCacheKey,
   getCachedResult,
@@ -85,7 +85,8 @@ export async function POST(req: NextRequest) {
           console.log('>> Triggering publisher adapter fetchMetadata...');
           sendUpdate('scraping', 5, `Contacting ${adapter.name.toUpperCase()} publisher scraper...`);
           
-          const adapterPaper = await adapter.fetchMetadata(url, (statusText, percentOffset) => {
+          const registry = adapter instanceof DoiAdapter ? await adapter.resolve(url) : null;
+          const adapterPaper = adapter instanceof DoiAdapter ? registry?.paper : await adapter.fetchMetadata(url, (statusText, percentOffset) => {
             const mappedPercent = 5 + Math.round((percentOffset / 100) * 10);
             console.log(`>> Scraper progress: ${mappedPercent}% - ${statusText}`);
             sendUpdate('scraping', mappedPercent, statusText);
@@ -93,7 +94,9 @@ export async function POST(req: NextRequest) {
 
           if (!adapterPaper) {
             console.error('>> Scraper returned null paper!');
-            sendUpdate('error', 0, `Failed to scrape paper metadata using adapter: ${adapter.name}`);
+            sendUpdate('error', 0, adapter instanceof DoiAdapter
+              ? 'No matching DOI record was returned by Crossref or OpenAlex. Check the DOI, retry later or paste the publisher link.'
+              : `Failed to scrape paper metadata using adapter: ${adapter.name}`);
             controller.close();
             return;
           }
@@ -111,7 +114,10 @@ export async function POST(req: NextRequest) {
 
           let crossrefData = null;
           let openalexData = null;
-          if (doi) {
+          if (registry) {
+            crossrefData = registry.crossref;
+            openalexData = registry.openalex;
+          } else if (doi) {
             console.log('>> Fetching crossref and openalex for validation...');
             const [cr, oa] = await Promise.all([
               fetchCrossrefMetadata(doi).catch(() => null),

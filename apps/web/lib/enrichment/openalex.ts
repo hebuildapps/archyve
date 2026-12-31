@@ -12,6 +12,7 @@ export async function fetchOpenAlexMetadata(doi: string): Promise<Partial<Normal
   try {
     const response = await fetch(url, {
       ...ENRICHMENT_CACHE,
+      signal: AbortSignal.timeout(6500),
       headers: {
         'User-Agent': 'ArchyveResearchAgent/2.0 (mailto:hello@archyve.app)',
       },
@@ -26,6 +27,11 @@ export async function fetchOpenAlexMetadata(doi: string): Promise<Partial<Normal
 
     const title = item.title;
     
+    const returned = item.doi;
+    if (typeof returned !== 'string' ||
+        returned.replace(/^https?:\/\/(?:dx\.)?doi\.org\//i, '').trim().toLowerCase() !== cleanDoi.toLowerCase() ||
+        typeof title !== 'string' || !title.trim()) return null;
+
     // Extract authors
     const authors: string[] = [];
     if (Array.isArray(item.authorships)) {
@@ -68,6 +74,7 @@ export async function findDoiByTitleAndAuthor(title: string, authors?: string[])
   try {
     const response = await fetch(url, {
       ...ENRICHMENT_CACHE,
+      signal: AbortSignal.timeout(6500),
       headers: {
         'User-Agent': 'ArchyveResearchAgent/2.0 (mailto:hello@archyve.app)',
       },

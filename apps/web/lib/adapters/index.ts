@@ -6,6 +6,9 @@ import { JSTORAdapter } from './JSTORAdapter';
 import { ArxivAdapter } from './ArxivAdapter';
 import { PubMedAdapter } from './PubMedAdapter';
 
+import { DoiAdapter } from './DoiAdapter';
+export { DoiAdapter };
+
 export const adapters: PublisherAdapter[] = [
   new IEEEAdapter(),
   new SpringerAdapter(),
@@ -13,6 +16,7 @@ export const adapters: PublisherAdapter[] = [
   new JSTORAdapter(),
   new ArxivAdapter(),
   new PubMedAdapter(),
+  new DoiAdapter(),
 ];
 
 export function getAdapterForUrl(url: string): PublisherAdapter | null {
