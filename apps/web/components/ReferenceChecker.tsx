@@ -10,7 +10,7 @@ const LINK = 'text-brand-primary underline underline-offset-2';
 
 function FindingText({ finding }: { finding: Finding }) {
   switch (finding.kind) {
-    case 'other_paper': return <>The DOI leads to a paper titled “{finding.title}”.</>;
+    case 'other_paper': return <>The DOI leads to a record titled “{finding.title}”.</>;
     case 'unknown_doi': return <>This DOI does not exist. Check it for a typing mistake.</>;
     case 'found_doi': return (
       <>No DOI in your list. Crossref has <a className={LINK} href={`https://doi.org/${finding.doi}`} target="_blank" rel="noopener noreferrer">{finding.doi}</a> for “{finding.title}”.</>
@@ -67,7 +67,7 @@ function correctedFile(text: string, references: CheckedReference[]): string {
     const found = reference.findings.find((finding) => finding.kind === 'found_doi');
     const serious = reference.status?.notices.map(describeNotice) ?? [];
     const other = reference.findings.find((finding) => finding.kind === 'other_paper');
-    if (other) serious.push(`The DOI leads to a paper titled "${other.title}".`);
+    if (other) serious.push(`The DOI leads to a record titled "${other.title}".`);
     return { key: reference.key, doi: found?.doi, comment: serious.join(' ') || undefined };
   }));
 }
@@ -186,7 +186,7 @@ export function ReferenceChecker() {
               )}
             </div>
             <Group title="Needs attention" references={groups.attention} />
-            <Group title="Corrected" note="A correction rarely changes the conclusion. Read it before you rely on the affected part." references={groups.corrected} />
+            <Group title="Corrected" note="Read the correction before you rely on the affected part." references={groups.corrected} />
             <Group title="Could be updated" note="Suggestions only. Keep the preprint if you mean that exact version." references={groups.update} />
             <Group title="Could not be fully checked" references={groups.unchecked} />
             {groups.clear.length > 0 && (
