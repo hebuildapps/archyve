@@ -20,21 +20,27 @@ export interface ExtractedMeta {
   abstract: string | null;
 }
 
+// Matches well-formed tags only, so one with a stray quote is skipped instead of swallowing the tags after it.
+const META_TAG = /<meta(?:\s+[^\s"'<>=/]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'<>]+))?)*\s*\/?>/gi;
+
 export function extractAcademicMetaTags(html: string): ExtractedMeta {
   // A quote inside a value only terminates it when it matches the opening quote.
   const values = new Map<string, string[]>();
-  for (const tag of html.matchAll(/<meta\s+(?:"[^"]*"|'[^']*'|[^'"><])*>/gi)) {
+  for (const tag of html.matchAll(META_TAG)) {
     const attrs = new Map<string, string>();
     for (const match of tag[0].matchAll(/\s+([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/g)) {
       attrs.set(match[1].toLowerCase(), match[2] ?? match[3] ?? match[4]);
     }
-    const key = (attrs.get('name') || attrs.get('property'))?.toLowerCase();
     const content = attrs.get('content')?.trim();
-    if (!key || !content) continue;
-    const list = values.get(key) ?? [];
+    if (!content) continue;
     const value = decodeHtmlEntities(content);
-    if (!list.includes(value)) list.push(value);
-    values.set(key, list);
+    // One tag can carry both, such as name="title" property="og:title".
+    for (const key of new Set([attrs.get('name'), attrs.get('property')])) {
+      if (!key) continue;
+      const list = values.get(key.toLowerCase()) ?? [];
+      if (!list.includes(value)) list.push(value);
+      values.set(key.toLowerCase(), list);
+    }
   }
   const getMultipleMetaContents = (name: string) => values.get(name.toLowerCase()) ?? [];
   const getMetaContent = (name: string) => getMultipleMetaContents(name)[0] ?? null;
