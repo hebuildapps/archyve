@@ -16,20 +16,28 @@ export async function checkUnpaywallOpenAccess(doi: string): Promise<OpenAccessR
   const url = `https://api.unpaywall.org/v2/${encodeURIComponent(cleanDoi)}?email=${encodeURIComponent(email)}`;
 
   try {
-    const response = await fetch(url, ENRICHMENT_CACHE);
+    const response = await fetch(url, { ...ENRICHMENT_CACHE, signal: AbortSignal.timeout(5000) });
     if (!response.ok) {
       return { available: false, sourceName: null, url: null };
     }
 
     const data = await response.json();
     
-    if (data.is_oa && data.best_oa_location) {
-      const location = data.best_oa_location;
-      return {
-        available: true,
-        sourceName: location.repository_institution || location.publisher || 'Unpaywall Verified Source',
-        url: location.url_for_pdf || location.url_for_landing_page || null,
-      };
+    if (data.is_oa === true && typeof data.doi === 'string' &&
+        data.doi.toLowerCase() === cleanDoi.toLowerCase()) {
+      const locations = [data.best_oa_location, ...(Array.isArray(data.oa_locations) ? data.oa_locations : [])];
+      for (const location of locations) {
+        for (const link of [location?.url_for_pdf, location?.url_for_landing_page]) {
+          if (typeof link !== 'string' || !URL.canParse(link)) continue;
+          const target = new URL(link);
+          if (!['https:', 'http:'].includes(target.protocol) || target.username || target.password) continue;
+          return {
+            available: true,
+            sourceName: location.repository_institution || location.publisher || 'Unpaywall',
+            url: target.href,
+          };
+        }
+      }
     }
 
     return { available: false, sourceName: null, url: null };

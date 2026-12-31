@@ -251,7 +251,7 @@ export default function ResearchDossierPage() {
                 prev.map((s) => {
                   if (s.id === 'identify') return { ...s, status: 'completed', detail: finalPaper.publisher || 'Verified' };
                   if (s.id === 'metadata') return { ...s, status: 'completed', detail: finalPaper.doi ? `DOI: ${finalPaper.doi}` : 'Verified' };
-                  if (s.id === 'open_access') return { ...s, status: 'completed', detail: finalResult.openAccess?.available ? 'Legal PDF Found' : 'Paywalled' };
+                  if (s.id === 'open_access') return { ...s, status: 'completed', detail: finalResult.openAccess?.available && finalResult.openAccess.url ? 'Open access link reported' : 'Open access unconfirmed' };
                   if (s.id === 'ai') return { ...s, status: 'completed', detail: 'Dossier Synthesized' };
                   return { ...s, status: 'completed' };
                 })
@@ -361,7 +361,7 @@ export default function ResearchDossierPage() {
                 }
                 if (chunk.status === 'validating') {
                   if (s.id === 'metadata') return { ...s, status: 'completed', detail: paper?.doi ? `DOI: ${paper.doi}` : 'Metadata Linked' };
-                  if (s.id === 'open_access') return { ...s, status: 'loading', detail: 'Unpaywall / arXiv Scanned' };
+                  if (s.id === 'open_access') return { ...s, status: 'loading', detail: 'Checking open access' };
                 }
                 if (chunk.status === 'interpreting') {
                   if (s.id === 'metadata') return { ...s, status: 'completed', detail: 'Identity Confirmed' };

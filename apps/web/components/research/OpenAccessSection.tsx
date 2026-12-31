@@ -26,10 +26,10 @@ export function OpenAccessSection({
             </div>
             <div>
               <div className="text-sm font-semibold text-foreground">
-                Legitimate Free Version Available
+                Open access link reported
               </div>
               <div className="text-xs text-muted-foreground font-mono">
-                Verified on {sourceName || 'Open-Access Repositories'}
+                Reported by {sourceName || 'Open-Access Repositories'}
               </div>
             </div>
           </div>
@@ -40,14 +40,14 @@ export function OpenAccessSection({
             className="btn-primary flex items-center gap-1.5"
           >
             <FileDown className="w-3.5 h-3.5" />
-            <span>Read Free Version</span>
+            <span>Open source page</span>
           </a>
         </div>
       ) : (
         <div className="flex items-center gap-2.5 text-muted-foreground py-1">
           <AlertTriangle className="w-4 h-4 text-muted-foreground shrink-0" />
           <span className="text-sm font-mono">
-            No legitimate open-access version identified. Publisher paywall may apply.
+            Open access is unconfirmed. Check the publisher page or retry later.
           </span>
         </div>
       )}
