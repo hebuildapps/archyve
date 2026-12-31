@@ -473,7 +473,7 @@ export default function ResearchDossierPage() {
           </div>
 
           <h1 className="text-xl sm:text-2xl font-serif font-medium tracking-tight text-[#f5f5f7] mb-2">
-            Analysis interrupted
+            Retrieval Failed
           </h1>
           <p className="text-xs sm:text-[13px] text-[#8e8e93] font-sans leading-relaxed mb-6 max-w-sm">
             {error}

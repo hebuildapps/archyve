@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { researchLines } from './lib/utils/researchStream';
+import { researchLines } from '../lib/utils/researchStream';
 import test from 'node:test';
 
 const url = 'https://arxiv.org/abs/1706.03762';
