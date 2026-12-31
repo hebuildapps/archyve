@@ -1,31 +1,37 @@
 import { PublisherAdapter } from './PublisherAdapter';
 import { NormalizedPaper } from '@archyve/shared';
 import { extractAcademicMetaTags } from '../utils/metaExtractor';
-import { scrapeIEEEWithBrightData, normalizeIEEE } from './brightdata';
+import { scrapeIEEEWithBrightData } from './brightdata';
 
 export class IEEEAdapter implements PublisherAdapter {
   name = 'ieee';
 
-  supports(url: string): boolean {
+  private resolve(url: string) {
     try {
-      const parsedUrl = new URL(url);
-      return parsedUrl.hostname.includes('ieeexplore.ieee.org') && parsedUrl.pathname.includes('/document/');
+      const parsed = new URL(url);
+      if (!['http:', 'https:'].includes(parsed.protocol) || parsed.username || parsed.password) return null;
+      // Library proxies add their own address after the publisher's, sometimes with a port. Only the article ID
+      // is read from such a link: the page itself is always fetched from the publisher.
+      if (!/^ieeexplore\.ieee\.org(?:\.|$)/.test(parsed.hostname)) return null;
+      // Links copied from text often end in a bracket, comma or invisible space. Ignore what follows the number.
+      const document = parsed.pathname.match(/^\/(?:abstract\/)?document\/(\d+)(?![a-z\d])/i);
+      const numbers = parsed.searchParams.getAll('arnumber');
+      const usesArticleNumber = /^\/(?:stamp\/stamp(?:\.jsp|PDF\/getPDF\.jsp)|xpl\/articleDetails\.jsp)$/.test(parsed.pathname);
+      const publisherId = document?.[1] ?? (usesArticleNumber && numbers.length === 1 ? numbers[0].match(/^(\d+)(?![a-z\d])/i)?.[1] : null);
+      if (!publisherId) return null;
+      return { publisherId, doi: null, url: `https://ieeexplore.ieee.org/document/${publisherId}` };
     } catch {
-      return false;
+      return null;
     }
   }
 
+  supports(url: string): boolean {
+    return this.resolve(url) !== null;
+  }
+
   parseUrl(url: string): { publisherId: string | null; doi: string | null } {
-    try {
-      const parsedUrl = new URL(url);
-      const docMatch = parsedUrl.pathname.match(/\/document\/(\d+)/);
-      return {
-        publisherId: docMatch ? docMatch[1] : null,
-        doi: null, // IEEE URLs do not contain the DOI directly in the path
-      };
-    } catch {
-      return { publisherId: null, doi: null };
-    }
+    const record = this.resolve(url);
+    return { publisherId: record?.publisherId ?? null, doi: record?.doi ?? null };
   }
 
   async resolveIeeeFromRestApi(publisherId: string, url: string): Promise<NormalizedPaper | null> {
@@ -41,7 +47,7 @@ export class IEEEAdapter implements PublisherAdapter {
       if (res.ok) {
         const data = await res.json();
         const title = data.title || '';
-        const authors = Array.isArray(data.authors) ? data.authors.map((a: any) => a.name) : [];
+        const authors = Array.isArray(data.authors) ? data.authors.map((a: { name: string }) => a.name) : [];
         return {
           title: title || `IEEE Document ${publisherId}`,
           authors: authors.length > 0 ? authors : ['Unknown Author'],
@@ -64,13 +70,12 @@ export class IEEEAdapter implements PublisherAdapter {
   }
 
   async fetchMetadata(
-    url: string,
+    input: string,
     onProgress?: (status: string, percentage: number) => void
   ): Promise<NormalizedPaper | null> {
-    if (!this.supports(url)) return null;
-
-    const { publisherId } = this.parseUrl(url);
-    if (!publisherId) return null;
+    const record = this.resolve(input);
+    if (!record) return null;
+    const { url, publisherId } = record;
 
     const isIdentified = (paper: NormalizedPaper | null): paper is NormalizedPaper =>
       Boolean(paper?.title && !paper.title.startsWith('IEEE Document') && paper.authors.length > 0 && paper.authors[0] !== 'Unknown Author');
