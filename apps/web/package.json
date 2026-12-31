@@ -8,7 +8,8 @@
     "start": "next start",
     "typecheck": "next typegen && tsc --noEmit",
     "lint": "eslint",
-    "test": "node ieee-regression-test.js && npx -y tsx ncbi-test.ts && npx -y tsx arxiv-regression-test.ts && npx -y tsx adapter-suite-test.ts"
+    "test": "npm run test:offline && node ieee-regression-test.js && tsx ncbi-test.ts && tsx arxiv-regression-test.ts && tsx adapter-suite-test.ts",
+    "test:offline": "node --import tsx --test \"tests/*.test.ts\""
   },
   "dependencies": {
     "@archyve/shared": "*",
@@ -37,6 +38,7 @@
     "eslint": "^9",
     "eslint-config-next": "16.3.0",
     "tailwindcss": "^4",
+    "tsx": "^4.23.18",
     "typescript": "^5"
   }
 }
