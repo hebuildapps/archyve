@@ -62,6 +62,11 @@ export function getTitleSimilarity(t1: string, t2: string): number {
   return intersection.size / union.size;
 }
 
+/** True for the stand-in titles adapters use when the publisher page could not be read. */
+export function isPlaceholderTitle(title: string): boolean {
+  return /^(?:(?:IEEE|JSTOR|Springer|Elsevier) Document|arXiv Paper|NCBI Record)\b/i.test(title.trim());
+}
+
 /**
  * Validates external API metadata against scraped publisher adapter data.
  * Merges trusted fields and computes a final confidence score.
@@ -121,6 +126,11 @@ export function validateAndMergeMetadata(
     return false;
   };
 
+  // Missing authors are not agreement. A different title needs a real shared author to pass.
+  const sharesKnownAuthor = (a1: string[], a2?: string[]): boolean =>
+    Boolean(a2?.length) && a1.length > 0 && !a1.includes('Unknown Author') && !a2!.includes('Unknown Author') &&
+    checkAuthorsOverlap(a1, a2!);
+
   const checkPublisher = (pub?: string | null): boolean => {
     if (!pub) return true;
     const p = pub.toLowerCase();
@@ -142,7 +152,7 @@ export function validateAndMergeMetadata(
     } else if (cleanAdapterDoi && crossref.doi && crossref.doi.toLowerCase().trim().replace(/\/$/, '') === cleanAdapterDoi) {
       // Direct DOI match: confirm title similarity or containment
       const sim = getTitleSimilarity(adapterPaper.title, crossref.title);
-      crossrefMatch = sim > 0.35 || checkAuthorsOverlap(adapterPaper.authors, crossref.authors || []);
+      crossrefMatch = sim > 0.35 || isPlaceholderTitle(adapterPaper.title) || sharesKnownAuthor(adapterPaper.authors, crossref.authors);
     } else {
       crossrefMatch = getTitleSimilarity(adapterPaper.title, crossref.title) > 0.5;
     }
@@ -158,7 +168,7 @@ export function validateAndMergeMetadata(
     } else if (cleanAdapterDoi && openalex.doi && openalex.doi.toLowerCase().trim().replace(/\/$/, '') === cleanAdapterDoi) {
       // Direct DOI match: confirm title similarity or containment
       const sim = getTitleSimilarity(adapterPaper.title, openalex.title);
-      openalexMatch = sim > 0.35 || checkAuthorsOverlap(adapterPaper.authors, openalex.authors || []);
+      openalexMatch = sim > 0.35 || isPlaceholderTitle(adapterPaper.title) || sharesKnownAuthor(adapterPaper.authors, openalex.authors);
     } else {
       openalexMatch = getTitleSimilarity(adapterPaper.title, openalex.title) > 0.5;
     }
