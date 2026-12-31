@@ -11,9 +11,10 @@ export class JSTORAdapter implements PublisherAdapter {
       if (!['http:', 'https:'].includes(parsed.protocol) || parsed.username || parsed.password || parsed.port) return null;
       if (!['jstor.org', 'www.jstor.org'].includes(parsed.hostname)) return null;
       const path = decodeURIComponent(parsed.pathname);
-      const pdf = path.match(/^\/stable\/pdf\/(.+)\.pdf\/?$/i);
-      const publisherId = pdf?.[1] ?? path.match(/^\/stable\/(.+?)\/?$/)?.[1];
-      if (!publisherId || !/^(?:10\.\d{4,9}\/)?[\w:-][\w.:-]*$/.test(publisherId)) return null;
+      const match = path.match(/^\/stable\/(pdf\/)?((?:10\.\d{4,9}\/)?[\w:-]+(?:\.[\w:-]+)*)([\s\S]*)$/);
+      // Only stray text copied with the link may follow the ID, never more of a path.
+      if (!match || !/^(?:&[\s\S]*|[\s\p{P}\p{Cf}]*)$/u.test(match[3])) return null;
+      const publisherId = match[1] ? match[2].replace(/\.pdf$/i, '') : match[2];
       const doi = publisherId.startsWith('10.') && publisherId.includes('/') ? publisherId : null;
       return { publisherId, doi, url: `https://www.jstor.org/stable/${publisherId}` };
     } catch {

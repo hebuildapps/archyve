@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { JSTORAdapter } from './lib/adapters/JSTORAdapter';
+import { JSTORAdapter } from '../lib/adapters/JSTORAdapter';
 
 test('JSTOR link variants resolve to a single HTML record', async (t) => {
   const adapter = new JSTORAdapter();
@@ -11,7 +11,11 @@ test('JSTOR link variants resolve to a single HTML record', async (t) => {
   assert.deepEqual(adapter.parseUrl(variant), adapter.parseUrl(canonical));
   assert.equal(adapter.supports(canonical.replace(new URL(canonical).host, '$&.invalid')), false);
   assert.equal(adapter.supports(canonical.replace('https:', 'ftp:')), false);
+  for (const stray of [')', ',', '.', '/', '%20', '%E2%80%8B', '&seq=1']) {
+    assert.deepEqual(adapter.parseUrl(canonical + stray), adapter.parseUrl(canonical), stray);
+  }
   assert.equal(adapter.supports(canonical + '/other'), false);
+  assert.equal(adapter.supports('https://www.jstor.org/stable/10.1086/(SICI)1'), false);
   assert.equal(adapter.parseUrl('https://www.jstor.org/stable/pdf/10.2307/j.ctt1bmzmm9.pdf').doi, '10.2307/j.ctt1bmzmm9');
 
   const requests: string[] = [];
