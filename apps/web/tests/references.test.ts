@@ -29,6 +29,11 @@ test('plain lists give DOIs and arXiv IDs', () => {
   assert.deepEqual(dois, ['10.1038/nature14539', '10.1016/s0140-6736(97)11096-0', '10.48550/arxiv.1706.03762', '10.48550/arxiv.hep-th/9711200']);
 });
 
+test('an encoded DOI in a link is read as the real one', () => {
+  const [a, b] = parseReferences('https://doi.org/10.1061/%28ASCE%29CO.1943-7862.0001550\nhttps://doi.org/10.1007/978-981-97-2914-2%5F4');
+  assert.deepEqual([a.doi, b.doi], ['10.1061/(asce)co.1943-7862.0001550', '10.1007/978-981-97-2914-2_4']);
+});
+
 test('titles match across subtitles and retraction markers only', () => {
   assert.ok(sameTitle('RETRACTED: Ileal hyperplasia in children', 'Ileal hyperplasia in children', 0.9));
   assert.ok(sameTitle('Prospect Theory', 'Prospect theory: an analysis of decision under risk', 0.9));

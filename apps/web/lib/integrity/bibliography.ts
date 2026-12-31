@@ -30,7 +30,9 @@ export function plainBibText(value: string): string {
 }
 
 function findDoi(value: string | undefined): string | null {
-  const match = value?.match(DOI)?.[0].replace(/[.,;:]+$/, '');
+  // Links often carry the DOI in encoded form, such as %28 for a bracket.
+  const decoded = value?.replace(/%(?:2[0-9a-f]|3[a-f]|5[bdf])/gi, decodeURIComponent);
+  const match = decoded?.match(DOI)?.[0].replace(/[.,;:]+$/, '');
   if (!match) return null;
   // A closing bracket belongs to the DOI only when it was opened inside it.
   const count = (char: string) => match.split(char).length;
