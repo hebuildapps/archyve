@@ -28,6 +28,7 @@ export default function ResearchDossierPage() {
 
   // Page states
   const [loading, setLoading] = useState(true);
+  const [metadataNotice, setMetadataNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [showFeedbackToast, setShowFeedbackToast] = useState(false);
   const [screenshot, setScreenshot] = useState<string | null>(null);
@@ -142,6 +143,11 @@ export default function ResearchDossierPage() {
     async function initialLookup() {
       try {
         setLoading(true);
+        setMetadataNotice(null);
+        setPaper(null);
+        setResult(null);
+        setIsNewPaper(false);
+        generationTriggeredRef.current = false;
         setError(null);
         setCurrentPercent(0);
         setStatusMessage('Starting research...');
@@ -183,6 +189,13 @@ export default function ResearchDossierPage() {
             if (!line.trim()) continue;
             const chunk = JSON.parse(line);
 
+            if (isMounted && chunk.status === 'metadata_only' && chunk.data?.paper) {
+              setPaper(chunk.data.paper);
+              setMetadataNotice(chunk.message || 'Only metadata is available.');
+              setIsNewPaper(false);
+              setLoading(false);
+              return;
+            }
             if (chunk.status === 'error') {
               throw new Error(chunk.message || 'Error occurred during lookup');
             }
@@ -343,6 +356,13 @@ export default function ResearchDossierPage() {
             const chunk = JSON.parse(line);
             console.log('[FRONTEND] parsed progress event:', chunk);
 
+            if (isMounted && chunk.status === 'metadata_only' && chunk.data?.paper) {
+              setPaper(chunk.data.paper);
+              setMetadataNotice(chunk.message || 'Only metadata is available.');
+              setIsNewPaper(false);
+              setLoading(false);
+              return;
+            }
             if (chunk.status === 'error') {
               throw new Error(chunk.message || 'Generation failed');
             }
@@ -430,6 +450,24 @@ export default function ResearchDossierPage() {
           progressPercent={currentPercent}
           statusMessage={statusMessage}
         />
+      </main>
+    );
+  }
+
+  if (metadataNotice && paper) {
+    return (
+      <main className="mx-auto max-w-3xl space-y-6 px-5 py-12">
+        <button onClick={() => router.push('/')}>← New lookup</button>
+        <ResearchHeader title={paper.title} authors={paper.authors} publisher={paper.publisher}
+          publicationYear={paper.publicationYear} venue={paper.venue} doi={paper.doi} url={paper.url} />
+        <section role="status" className="space-y-3 rounded-xl border border-border p-5">
+          <h2 className="font-semibold">Metadata only</h2>
+          <p>{metadataNotice}</p>
+          <button className="underline" onClick={() => window.location.reload()}>Retry</button>
+          <button className="ml-5 underline" onClick={() => router.push('/settings')}>Settings</button>
+        </section>
+        {paper.abstract && <section><h2 className="font-semibold">Source abstract</h2>
+          <p>{paper.abstract.replace(/<\/?[a-z][^>]*>/gi, ' ')}</p></section>}
       </main>
     );
   }
@@ -590,6 +628,8 @@ export default function ResearchDossierPage() {
             url={paper.url}
           />
 
+          {paper.abstract && <section><h2 className="font-semibold">Source abstract</h2>
+            <p>{paper.abstract.replace(/<\/?[a-z][^>]*>/gi, ' ')}</p></section>}
           {/* API Key Required gate card overlay */}
           <div className="rounded-3xl bg-card border border-border p-8 shadow-xs space-y-6 text-center text-foreground relative overflow-hidden max-w-lg mx-auto">
             <div className="relative z-10 space-y-6">

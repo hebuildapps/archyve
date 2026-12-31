@@ -45,18 +45,11 @@ export async function POST(req: NextRequest) {
       );
     }
     
-    // 2. Validate API Key header
+    // 2. An AI key is optional for viewing verified metadata.
     const apiKey = req.headers.get('x-gemini-key') || req.headers.get('x-groq-key') || req.headers.get('x-ai-key');
     const provider = req.headers.get('x-ai-provider') || 'gemini';
     const model = req.headers.get('x-ai-model');
 
-    if (!apiKey) {
-      return NextResponse.json(
-        { error: 'API key is required for dossier generation. Please configure it in Settings.' },
-        { status: 400 }
-      );
-    }
-    
     // 3. Validate NormalizedPaper request body
     const body = await req.json();
     const trigger = typeof body.trigger === 'string' ? body.trigger : 'url_prepend';
@@ -138,17 +131,31 @@ export async function POST(req: NextRequest) {
 
           if (mergedPaper.confidenceScore < 0.5) {
             console.log('>> Confidence Score too low (<0.5). Blocking AI generation.');
-            sendUpdate('error', 0, 'Could not confidently identify this paper. AI generation is blocked.');
+            if (!crossrefData && !openalexData) {
+              sendUpdate('metadata_only', 100,
+                'The registries could not reverify this record. Retry later for an AI assessment.',
+                { paper: mergedPaper, reason: 'unverified_metadata' });
+            } else {
+              sendUpdate('error', 0, 'The registry records did not match this paper. Check its DOI before retrying.');
+            }
             controller.close();
             return;
           }
           
-          // 7. AI Analysis (Interpretation Phase)
-          console.log('>> Starting AI Analysis...');
-          sendUpdate('interpreting', 75, `Generating structured AI analysis dossier using ${provider.toUpperCase()}...`);
-          const dossier = await generateResearchDossier(mergedPaper, openAccessResult, apiKey, provider, model);
-          console.log('>> AI Analysis completed. Dossier summary length:', dossier.summary?.length);
-          
+          // 7. Only a validated synthesis may be attributed to AI, stored or counted as generated.
+          sendUpdate('interpreting', 75, 'Checking available evidence for analysis...');
+          const outcome = await generateResearchDossier(mergedPaper, openAccessResult, apiKey, provider, model);
+          if (outcome.status === 'metadata_only') {
+            sendUpdate('metadata_only', 100, outcome.message, {
+              paper: mergedPaper,
+              reason: outcome.reason,
+              openAccess: openAccessResult,
+            });
+            controller.close();
+            return;
+          }
+          const dossier = outcome.result;
+
           // 8. Attach Attributions
           console.log('>> Attaching source attributions...');
           sendUpdate('indexing', 90, 'Attaching data source attributions...');

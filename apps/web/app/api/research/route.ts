@@ -107,7 +107,7 @@ export async function POST(req: NextRequest) {
           console.log('>> Querying Crossref/OpenAlex for 20% identity check...');
           sendUpdate('enriching', 15, 'Querying discovery sources for identity validation...');
           let doi = adapterPaper.doi || urlIdentifiers.doi;
-          if (!doi && adapterPaper.title && !adapterPaper.title.startsWith('IEEE Document')) {
+          if (!doi && adapterPaper.title && !/^(IEEE|JSTOR|Springer|Elsevier) Document\b/i.test(adapterPaper.title)) {
             console.log('>> DOI missing, querying findDoiByTitleAndAuthor...');
             doi = await findDoiByTitleAndAuthor(adapterPaper.title, adapterPaper.authors);
             console.log('>> Resolved DOI:', doi);
@@ -135,7 +135,18 @@ export async function POST(req: NextRequest) {
 
           if (validatedPaper.confidenceScore < 0.5) {
             console.log('>> Confidence Score too low (<0.5). Blocking checkpoint.');
-            sendUpdate('error', 0, 'Could not confidently validate paper identity.');
+            const hasRecord = adapterPaper.title.trim() && adapterPaper.authors.some(
+              author => author.trim() && author !== 'Unknown Author'
+            ) && adapterPaper.confidenceScore >= 0.5;
+            if (!crossrefData && !openalexData && hasRecord) {
+              sendUpdate('metadata_only', 100,
+                'The publisher supplied this record, but we could not verify it independently. Check the source or retry later. No AI assessment was generated.',
+                { paper: validatedPaper, reason: 'unverified_metadata' });
+            } else {
+              sendUpdate('error', 0, crossrefData || openalexData
+                ? 'The records did not match reliably. Check the title and DOI on the publisher page before retrying.'
+                : 'No verifiable paper record was returned. Check the article link or retry later.');
+            }
             controller.close();
             return;
           }
