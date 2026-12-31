@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 import { NormalizedPaper, ResearchResult, Source } from '@archyve/shared';
+import type { AnalyzeOutcome } from '@/lib/observability/outcomes';
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
 const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
@@ -230,6 +231,18 @@ export async function logAnalytics(
   } catch (error) {
     console.error('Analytics log exception:', error);
   }
+}
+
+/**
+ * Save how one stage of an Analyze attempt ended. A retried stage replaces its earlier row.
+ */
+export async function storeOutcome(outcome: AnalyzeOutcome): Promise<void> {
+  if (!supabase) return;
+  const { error } = await supabase
+    .from('analyze_outcomes')
+    .upsert(outcome, { onConflict: 'attempt_id,stage' })
+    .then((response: { error: { code?: string } | null }) => response, () => ({ error: { code: 'network' } }));
+  if (error) console.warn('Analyze outcome not stored:', error.code);
 }
 
 /**

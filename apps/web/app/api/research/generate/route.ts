@@ -7,6 +7,7 @@ import { storePaperResult, logAnalytics } from '@/lib/db/supabase';
 import { fetchCrossrefMetadata } from '@/lib/enrichment/crossref';
 import { fetchOpenAlexMetadata, findDoiByTitleAndAuthor } from '@/lib/enrichment/openalex';
 import { checkUnpaywallOpenAccess, OpenAccessResult } from '@/lib/enrichment/unpaywall';
+import { trackOutcome } from '@/lib/observability/outcomes';
 import { validateAndMergeMetadata } from '@/lib/enrichment/validation';
 import { generateResearchDossier } from '@/lib/ai/pipeline';
 
@@ -22,6 +23,7 @@ export async function POST(req: NextRequest) {
     // 1. Verify Authentication Session (Supabase Auth)
     const authHeader = req.headers.get('Authorization');
     if (!authHeader || !authHeader.startsWith('Bearer ')) {
+      trackOutcome(req, 'generate', 'unknown').update('error', { reason: 'signed_out' });
       return NextResponse.json(
         { error: 'Unauthorized: Session token missing' },
         { status: 401 }
@@ -39,6 +41,7 @@ export async function POST(req: NextRequest) {
     const { data: { user }, error: authError } = await client.auth.getUser(token);
     if (authError || !user) {
       console.error('Supabase auth error in generate route:', authError);
+      trackOutcome(req, 'generate', 'unknown').update('error', { reason: 'signed_out' });
       return NextResponse.json(
         { error: 'Unauthorized: Invalid or expired session' },
         { status: 401 }
@@ -56,6 +59,7 @@ export async function POST(req: NextRequest) {
     const parseResult = NormalizedPaperSchema.safeParse(body.paper);
     
     if (!parseResult.success) {
+      trackOutcome(req, 'generate', 'unknown').update('error', { reason: 'invalid_request' });
       return NextResponse.json(
         { error: 'Invalid paper metadata payload', details: parseResult.error.format() },
         { status: 400 }
@@ -65,17 +69,21 @@ export async function POST(req: NextRequest) {
     const paper = parseResult.data;
     const adapter = getAdapterForUrl(paper.url);
     if (!adapter) {
+      trackOutcome(req, 'generate', 'unknown').update('error', { reason: 'unsupported_link' });
       return NextResponse.json(
         { error: 'Unsupported paper publisher adapter' },
         { status: 400 }
       );
     }
 
+    const outcome = trackOutcome(req, 'generate', adapter.name);
     const encoder = new TextEncoder();
     const stream = new ReadableStream({
+      cancel: outcome.abandoned,
       async start(controller) {
         const sendUpdate = (status: string, percentage: number, message: string, data?: any) => {
           console.log(`[STREAM UPDATE] Status: ${status} | %: ${percentage} | Msg: ${message}`);
+          outcome.update(status, data);
           controller.enqueue(encoder.encode(JSON.stringify({ status, percentage, message, data }) + '\n'));
         };
 
@@ -144,17 +152,17 @@ export async function POST(req: NextRequest) {
           
           // 7. Only a validated synthesis may be attributed to AI, stored or counted as generated.
           sendUpdate('interpreting', 75, 'Checking available evidence for analysis...');
-          const outcome = await generateResearchDossier(mergedPaper, openAccessResult, apiKey, provider, model);
-          if (outcome.status === 'metadata_only') {
-            sendUpdate('metadata_only', 100, outcome.message, {
+          const analysis = await generateResearchDossier(mergedPaper, openAccessResult, apiKey, provider, model);
+          if (analysis.status === 'metadata_only') {
+            sendUpdate('metadata_only', 100, analysis.message, {
               paper: mergedPaper,
-              reason: outcome.reason,
+              reason: analysis.reason,
               openAccess: openAccessResult,
             });
             controller.close();
             return;
           }
-          const dossier = outcome.result;
+          const dossier = analysis.result;
 
           // 8. Attach Attributions
           console.log('>> Attaching source attributions...');

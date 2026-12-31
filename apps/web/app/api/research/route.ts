@@ -12,6 +12,7 @@ import { fetchOpenAlexMetadata, findDoiByTitleAndAuthor } from '@/lib/enrichment
 import type { RegistryMiss } from '@/lib/enrichment/fetchCache';
 import { checkUnpaywallOpenAccess } from '@/lib/enrichment/unpaywall';
 import { findDoiByPublisherId } from '@/lib/enrichment/publisherIds';
+import { trackOutcome } from '@/lib/observability/outcomes';
 import { isPlaceholderTitle, validateAndMergeMetadata } from '@/lib/enrichment/validation';
 
 export const dynamic = 'force-dynamic';
@@ -23,6 +24,7 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
     const parseResult = PaperRequestSchema.safeParse(body);
     if (!parseResult.success) {
+      trackOutcome(req, 'lookup', 'unknown').update('error', { reason: 'invalid_request' });
       return NextResponse.json(
         { error: 'Invalid request format', details: parseResult.error.format() },
         { status: 400 }
@@ -34,16 +36,20 @@ export async function POST(req: NextRequest) {
     
     const adapter = getAdapterForUrl(url);
     if (!adapter) {
+      trackOutcome(req, 'lookup', 'unknown').update('error', { reason: 'unsupported_link' });
       return NextResponse.json(
         { error: 'Unsupported publisher or domain' },
         { status: 404 }
       );
     }
 
+    const outcome = trackOutcome(req, 'lookup', adapter.name);
     const encoder = new TextEncoder();
     const stream = new ReadableStream({
+      cancel: outcome.abandoned,
       async start(controller) {
         const sendUpdate = (status: string, percentage: number, message: string, data?: any) => {
+          outcome.update(status, data);
           controller.enqueue(encoder.encode(JSON.stringify({ status, percentage, message, data }) + '\n'));
         };
 

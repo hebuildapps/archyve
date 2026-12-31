@@ -71,6 +71,9 @@ export default function ResearchDossierPage() {
   // Generation trigger state
   const generationTriggeredRef = useRef(false);
 
+  // Joins the lookup and generation of one attempt when counting outcomes
+  const attemptIdRef = useRef('');
+
   // Assistant & Selection states
   const [quotedText, setQuotedText] = useState<string | null>(null);
   const dossierContainerRef = useRef<HTMLDivElement>(null);
@@ -151,13 +154,14 @@ export default function ResearchDossierPage() {
         setResult(null);
         setIsNewPaper(false);
         generationTriggeredRef.current = false;
+        attemptIdRef.current = crypto.randomUUID();
         setError(null);
         setCurrentPercent(0);
         setStatusMessage('Starting research...');
 
         const res = await fetch('/api/research', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json', 'x-attempt-id': attemptIdRef.current },
           body: JSON.stringify({
             url: paperUrl,
             source: 'unknown',
@@ -310,6 +314,7 @@ export default function ResearchDossierPage() {
           headers: {
             'Content-Type': 'application/json',
             'Authorization': `Bearer ${activeToken}`,
+            'x-attempt-id': attemptIdRef.current,
             'x-ai-provider': provider,
             'x-ai-model': model,
             'x-ai-key': apiKey || '',

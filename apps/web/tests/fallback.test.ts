@@ -25,7 +25,8 @@ test('generation preserves the verified record without caching or crediting an a
   t.mock.method(globalThis, 'fetch', async (input: RequestInfo | URL) => {
     const url = new URL(input instanceof Request ? input.url : String(input));
     if (url.pathname === '/auth/v1/user') return Response.json({ id: 'test-user' });
-    if (url.hostname.endsWith('.example.test')) writes++;
+    // Recording that nothing was generated is expected. Saving a dossier is not.
+    if (url.hostname.endsWith('.example.test') && !url.pathname.endsWith('/analyze_outcomes')) writes++;
     if (url.hostname === 'api.crossref.org') {
       return Response.json({ message: { DOI: paper.doi, title: [paper.title], publisher: paper.publisher } });
     }
