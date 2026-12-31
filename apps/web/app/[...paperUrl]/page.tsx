@@ -13,6 +13,7 @@ import { ShouldIReadCard } from '@/components/research/ShouldIReadCard';
 import { OpenAccessSection } from '@/components/research/OpenAccessSection';
 import { ResearchContextSection } from '@/components/research/ResearchContextSection';
 import { RelatedResourcesSection } from '@/components/research/RelatedResourcesSection';
+import { researchLines } from '@/lib/utils/researchStream';
 import { SourcesSection } from '@/components/research/SourcesSection';
 import { LoadingSkeleton, LoadingStep } from '@/components/research/LoadingSkeleton';
 import { ThemeToggle } from '@/components/ThemeToggle';
@@ -175,102 +176,91 @@ export default function ResearchDossierPage() {
           throw new Error('ReadableStream not supported by browser.');
         }
 
-        const decoder = new TextDecoder();
-        let buffer = '';
+        for await (const line of researchLines(reader)) {
+          const chunk = JSON.parse(line);
 
-        while (true) {
-          const { value, done } = await reader.read();
-          if (done) break;
+          if (isMounted && chunk.status === 'metadata_only' && chunk.data?.paper) {
+            setPaper(chunk.data.paper);
+            setMetadataNotice(chunk.message || 'Only metadata is available.');
+            setIsNewPaper(false);
+            setLoading(false);
+            return;
+          }
+          if (chunk.status === 'error') {
+            throw new Error(chunk.message || 'Error occurred during lookup');
+          }
 
-          buffer += decoder.decode(value, { stream: true });
-          const lines = buffer.split('\n');
-          buffer = lines.pop() || '';
-
-          for (const line of lines) {
-            if (!line.trim()) continue;
-            const chunk = JSON.parse(line);
-
-            if (isMounted && chunk.status === 'metadata_only' && chunk.data?.paper) {
-              setPaper(chunk.data.paper);
-              setMetadataNotice(chunk.message || 'Only metadata is available.');
-              setIsNewPaper(false);
-              setLoading(false);
-              return;
+          if (isMounted) {
+            if (chunk.percentage !== undefined) {
+              setCurrentPercent(chunk.percentage);
             }
-            if (chunk.status === 'error') {
-              throw new Error(chunk.message || 'Error occurred during lookup');
+            if (chunk.message) {
+              setStatusMessage(chunk.message);
             }
 
-            if (isMounted) {
-              if (chunk.percentage !== undefined) {
-                setCurrentPercent(chunk.percentage);
-              }
-              if (chunk.message) {
-                setStatusMessage(chunk.message);
-              }
+            // Update visual checklist steps based on status and live data
+            setSteps((prev) =>
+              prev.map((s) => {
+                if (chunk.status === 'cache' && s.id === 'identify') {
+                  return { ...s, status: 'completed', detail: 'Publisher Identified' };
+                }
+                if (chunk.status === 'cache' && s.id === 'cache') {
+                  return { ...s, status: 'loading' };
+                }
+                if (chunk.status === 'scraping' && s.id === 'identify') {
+                  return { ...s, status: 'loading' };
+                }
+                if (chunk.status === 'enriching') {
+                  if (s.id === 'identify') return { ...s, status: 'completed', detail: 'Publisher DOM Verified' };
+                  if (s.id === 'cache') return { ...s, status: 'completed', detail: 'Cache Miss (New Paper)' };
+                  if (s.id === 'metadata') return { ...s, status: 'loading' };
+                }
+                if (chunk.status === 'validating') {
+                  if (s.id === 'identify') return { ...s, status: 'completed', detail: 'Publisher DOM Verified' };
+                  if (s.id === 'metadata') return { ...s, status: 'loading', detail: 'Crossref / OpenAlex Syncing' };
+                }
+                return s;
+              })
+            );
 
-              // Update visual checklist steps based on status and live data
+            if (chunk.status === 'checkpoint' && chunk.data) {
+              const checkedPaper = chunk.data.paper;
+              setPaper(checkedPaper);
+              setIsNewPaper(true);
               setSteps((prev) =>
                 prev.map((s) => {
-                  if (chunk.status === 'cache' && s.id === 'identify') {
-                    return { ...s, status: 'completed', detail: 'Publisher Identified' };
-                  }
-                  if (chunk.status === 'cache' && s.id === 'cache') {
-                    return { ...s, status: 'loading' };
-                  }
-                  if (chunk.status === 'scraping' && s.id === 'identify') {
-                    return { ...s, status: 'loading' };
-                  }
-                  if (chunk.status === 'enriching') {
-                    if (s.id === 'identify') return { ...s, status: 'completed', detail: 'Publisher DOM Verified' };
-                    if (s.id === 'cache') return { ...s, status: 'completed', detail: 'Cache Miss (New Paper)' };
-                    if (s.id === 'metadata') return { ...s, status: 'loading' };
-                  }
-                  if (chunk.status === 'validating') {
-                    if (s.id === 'identify') return { ...s, status: 'completed', detail: 'Publisher DOM Verified' };
-                    if (s.id === 'metadata') return { ...s, status: 'loading', detail: 'Crossref / OpenAlex Syncing' };
-                  }
+                  if (s.id === 'identify') return { ...s, status: 'completed', detail: checkedPaper.publisher || 'Verified' };
+                  if (s.id === 'cache') return { ...s, status: 'completed', detail: 'Cache Miss' };
+                  if (s.id === 'metadata') return { ...s, status: 'completed', detail: checkedPaper.doi ? `DOI: ${checkedPaper.doi}` : 'Metadata Linked' };
+                  if (s.id === 'open_access') return { ...s, status: 'loading' };
                   return s;
                 })
               );
+              setLoading(false);
+              return;
+            }
 
-              if (chunk.status === 'checkpoint' && chunk.data) {
-                const checkedPaper = chunk.data.paper;
-                setPaper(checkedPaper);
-                setIsNewPaper(true);
-                setSteps((prev) =>
-                  prev.map((s) => {
-                    if (s.id === 'identify') return { ...s, status: 'completed', detail: checkedPaper.publisher || 'Verified' };
-                    if (s.id === 'cache') return { ...s, status: 'completed', detail: 'Cache Miss' };
-                    if (s.id === 'metadata') return { ...s, status: 'completed', detail: checkedPaper.doi ? `DOI: ${checkedPaper.doi}` : 'Metadata Linked' };
-                    if (s.id === 'open_access') return { ...s, status: 'loading' };
-                    return s;
-                  })
-                );
-                setLoading(false);
-              }
-
-              if (chunk.status === 'completed' && chunk.data) {
-                const finalPaper = chunk.data.paper;
-                const finalResult = chunk.data.result;
-                setPaper(finalPaper);
-                setResult(finalResult);
-                setCurrentPercent(100);
-                setStatusMessage('Loaded from archive.');
-                setSteps((prev) =>
-                  prev.map((s) => {
-                    if (s.id === 'identify') return { ...s, status: 'completed', detail: finalPaper.publisher || 'Verified' };
-                    if (s.id === 'metadata') return { ...s, status: 'completed', detail: finalPaper.doi ? `DOI: ${finalPaper.doi}` : 'Verified' };
-                    if (s.id === 'open_access') return { ...s, status: 'completed', detail: finalResult.openAccess?.available ? 'Legal PDF Found' : 'Paywalled' };
-                    if (s.id === 'ai') return { ...s, status: 'completed', detail: 'Dossier Synthesized' };
-                    return { ...s, status: 'completed' };
-                  })
-                );
-                // Graceful delay for cached hits so progress finishes smoothly
-                setTimeout(() => {
-                  if (isMounted) setLoading(false);
-                }, 800);
-              }
+            if (chunk.status === 'completed' && chunk.data) {
+              const finalPaper = chunk.data.paper;
+              const finalResult = chunk.data.result;
+              setPaper(finalPaper);
+              setResult(finalResult);
+              setCurrentPercent(100);
+              setStatusMessage('Loaded from archive.');
+              setSteps((prev) =>
+                prev.map((s) => {
+                  if (s.id === 'identify') return { ...s, status: 'completed', detail: finalPaper.publisher || 'Verified' };
+                  if (s.id === 'metadata') return { ...s, status: 'completed', detail: finalPaper.doi ? `DOI: ${finalPaper.doi}` : 'Verified' };
+                  if (s.id === 'open_access') return { ...s, status: 'completed', detail: finalResult.openAccess?.available ? 'Legal PDF Found' : 'Paywalled' };
+                  if (s.id === 'ai') return { ...s, status: 'completed', detail: 'Dossier Synthesized' };
+                  return { ...s, status: 'completed' };
+                })
+              );
+              // Graceful delay for cached hits so progress finishes smoothly
+              setTimeout(() => {
+                if (isMounted) setLoading(false);
+              }, 800);
+              return;
             }
           }
         }
@@ -337,91 +327,69 @@ export default function ResearchDossierPage() {
           throw new Error('ReadableStream not supported by browser.');
         }
 
-        const decoder = new TextDecoder();
-        let buffer = '';
+        for await (const line of researchLines(reader)) {
+          const chunk = JSON.parse(line);
+          console.log('[FRONTEND] parsed progress event:', chunk);
 
-        while (true) {
-          const { value, done } = await reader.read();
-          if (done) {
-            console.log('[FRONTEND] stream reader done = true');
-            break;
+          if (isMounted && chunk.status === 'metadata_only' && chunk.data?.paper) {
+            setPaper(chunk.data.paper);
+            setMetadataNotice(chunk.message || 'Only metadata is available.');
+            setIsNewPaper(false);
+            setLoading(false);
+            return;
+          }
+          if (chunk.status === 'error') {
+            throw new Error(chunk.message || 'Generation failed');
           }
 
-          buffer += decoder.decode(value, { stream: true });
-          const lines = buffer.split('\n');
-          buffer = lines.pop() || '';
+          if (isMounted) {
+            if (chunk.percentage !== undefined) {
+              setCurrentPercent(chunk.percentage);
+              console.log('[FRONTEND] setProgress called:', chunk.percentage);
+            }
+            if (chunk.message) {
+              setStatusMessage(chunk.message);
+              console.log('[FRONTEND] setStatus/Message called:', chunk.message);
+            }
 
-          for (const line of lines) {
-            if (!line.trim()) continue;
-            console.log('[FRONTEND] stream chunk received:', line);
-            const chunk = JSON.parse(line);
-            console.log('[FRONTEND] parsed progress event:', chunk);
+            // Update step indicator status with real-time text details
+            setSteps((prev) =>
+              prev.map((s) => {
+                if (chunk.status === 'enriching') {
+                  if (s.id === 'identify') return { ...s, status: 'completed', detail: paper?.publisher || 'Verified' };
+                  if (s.id === 'metadata') return { ...s, status: 'loading', detail: 'Crossref / OpenAlex Synced' };
+                }
+                if (chunk.status === 'validating') {
+                  if (s.id === 'metadata') return { ...s, status: 'completed', detail: paper?.doi ? `DOI: ${paper.doi}` : 'Metadata Linked' };
+                  if (s.id === 'open_access') return { ...s, status: 'loading', detail: 'Unpaywall / arXiv Scanned' };
+                }
+                if (chunk.status === 'interpreting') {
+                  if (s.id === 'metadata') return { ...s, status: 'completed', detail: 'Identity Confirmed' };
+                  if (s.id === 'open_access') return { ...s, status: 'completed', detail: 'Repositories Checked' };
+                  if (s.id === 'ai') return { ...s, status: 'loading', detail: `${provider.toUpperCase()} (${model})` };
+                }
+                return s;
+              })
+            );
 
-            if (isMounted && chunk.status === 'metadata_only' && chunk.data?.paper) {
-              setPaper(chunk.data.paper);
-              setMetadataNotice(chunk.message || 'Only metadata is available.');
+            if (chunk.status === 'completed' && chunk.data) {
+              console.log('[FRONTEND] Final completed dossier response received:', chunk.data);
+              const finalPaper = chunk.data.paper || paper;
+              const finalResult = chunk.data.result;
+              setCurrentPercent(100);
+              setStatusMessage('Dossier ready.');
+              setSteps((prev) =>
+                prev.map((s) => ({ ...s, status: 'completed' }))
+              );
+              setPaper(finalPaper);
+              setResult(finalResult);
               setIsNewPaper(false);
               setLoading(false);
               return;
             }
-            if (chunk.status === 'error') {
-              throw new Error(chunk.message || 'Generation failed');
-            }
-
-            if (isMounted) {
-              if (chunk.percentage !== undefined) {
-                setCurrentPercent(chunk.percentage);
-                console.log('[FRONTEND] setProgress called:', chunk.percentage);
-              }
-              if (chunk.message) {
-                setStatusMessage(chunk.message);
-                console.log('[FRONTEND] setStatus/Message called:', chunk.message);
-              }
-
-              // Update step indicator status with real-time text details
-              setSteps((prev) =>
-                prev.map((s) => {
-                  if (chunk.status === 'enriching') {
-                    if (s.id === 'identify') return { ...s, status: 'completed', detail: paper?.publisher || 'Verified' };
-                    if (s.id === 'metadata') return { ...s, status: 'loading', detail: 'Crossref / OpenAlex Synced' };
-                  }
-                  if (chunk.status === 'validating') {
-                    if (s.id === 'metadata') return { ...s, status: 'completed', detail: paper?.doi ? `DOI: ${paper.doi}` : 'Metadata Linked' };
-                    if (s.id === 'open_access') return { ...s, status: 'loading', detail: 'Unpaywall / arXiv Scanned' };
-                  }
-                  if (chunk.status === 'interpreting') {
-                    if (s.id === 'metadata') return { ...s, status: 'completed', detail: 'Identity Confirmed' };
-                    if (s.id === 'open_access') return { ...s, status: 'completed', detail: 'Repositories Checked' };
-                    if (s.id === 'ai') return { ...s, status: 'loading', detail: `${provider.toUpperCase()} (${model})` };
-                  }
-                  return s;
-                })
-              );
-
-              if (chunk.status === 'completed' && chunk.data) {
-                console.log('[FRONTEND] Final completed dossier response received:', chunk.data);
-                const finalPaper = chunk.data.paper || paper;
-                const finalResult = chunk.data.result;
-                setCurrentPercent(100);
-                setStatusMessage('Dossier ready.');
-                setSteps((prev) =>
-                  prev.map((s) => ({ ...s, status: 'completed' }))
-                );
-                setPaper(finalPaper);
-                setResult(finalResult);
-                setIsNewPaper(false);
-                setLoading(false);
-                return;
-              }
-            } else {
-              console.warn('[FRONTEND] Ignored chunk because isMounted is false');
-            }
+          } else {
+            console.warn('[FRONTEND] Ignored chunk because isMounted is false');
           }
-        }
-        console.log('[FRONTEND] Stream reading completed successfully');
-
-        if (isMounted) {
-          setLoading(false);
         }
       } catch (err: any) {
         console.error('[FRONTEND] Error in generateDossier:', err);
@@ -505,7 +473,7 @@ export default function ResearchDossierPage() {
           </div>
 
           <h1 className="text-xl sm:text-2xl font-serif font-medium tracking-tight text-[#f5f5f7] mb-2">
-            Retrieval Failed
+            Analysis interrupted
           </h1>
           <p className="text-xs sm:text-[13px] text-[#8e8e93] font-sans leading-relaxed mb-6 max-w-sm">
             {error}
