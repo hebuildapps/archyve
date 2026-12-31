@@ -7,6 +7,7 @@ import { ResearchResult, NormalizedPaper } from '@archyve/shared';
 import { keyStore } from '@/lib/security/AIKeyStore';
 import { supabaseClient } from '@/lib/db/supabaseClient';
 import { ResearchHeader } from '@/components/research/ResearchHeader';
+import { SourceAbstract } from '@/components/research/SourceAbstract';
 import { SummarySection } from '@/components/research/SummarySection';
 import { ShouldIReadCard } from '@/components/research/ShouldIReadCard';
 import { OpenAccessSection } from '@/components/research/OpenAccessSection';
@@ -454,20 +455,37 @@ export default function ResearchDossierPage() {
     );
   }
 
+  // The record is real but there is no AI assessment to show for it
   if (metadataNotice && paper) {
     return (
-      <main className="mx-auto max-w-3xl space-y-6 px-5 py-12">
-        <button onClick={() => router.push('/')}>← New lookup</button>
-        <ResearchHeader title={paper.title} authors={paper.authors} publisher={paper.publisher}
-          publicationYear={paper.publicationYear} venue={paper.venue} doi={paper.doi} url={paper.url} />
-        <section role="status" className="space-y-3 rounded-xl border border-border p-5">
-          <h2 className="font-semibold">Metadata only</h2>
-          <p>{metadataNotice}</p>
-          <button className="underline" onClick={() => window.location.reload()}>Retry</button>
-          <button className="ml-5 underline" onClick={() => router.push('/settings')}>Settings</button>
-        </section>
-        {paper.abstract && <section><h2 className="font-semibold">Source abstract</h2>
-          <p>{paper.abstract.replace(/<\/?[a-z][^>]*>/gi, ' ')}</p></section>}
+      <main className="flex-1 bg-background py-12 px-4 font-sans min-h-screen">
+        <div className="max-w-3xl mx-auto">
+          <button
+            onClick={() => router.push('/')}
+            className="hover:opacity-85 transition-opacity inline-flex items-center gap-2 cursor-pointer mb-8"
+          >
+            <img src="/archyve-logo.svg" alt="Archyve Logo" className="w-6 h-6 object-contain" />
+            <span className="font-serif font-semibold text-base text-foreground tracking-tight">archyve</span>
+          </button>
+          <ResearchHeader
+            title={paper.title}
+            authors={paper.authors}
+            publisher={paper.publisher}
+            publicationYear={paper.publicationYear}
+            venue={paper.venue}
+            doi={paper.doi}
+            url={paper.url}
+          />
+          <section role="status" className="border border-border rounded-2xl bg-card p-6 mb-10">
+            <h2 className="text-sm font-semibold text-foreground">No AI assessment</h2>
+            <p className="text-sm text-muted-foreground leading-relaxed mt-1.5 mb-4">{metadataNotice}</p>
+            <div className="flex items-center gap-3">
+              <button onClick={() => window.location.reload()} className="btn-primary">Retry</button>
+              <button onClick={() => router.push('/settings')} className="btn-ghost">Settings</button>
+            </div>
+          </section>
+          <SourceAbstract abstract={paper.abstract} />
+        </div>
       </main>
     );
   }
@@ -628,8 +646,8 @@ export default function ResearchDossierPage() {
             url={paper.url}
           />
 
-          {paper.abstract && <section><h2 className="font-semibold">Source abstract</h2>
-            <p>{paper.abstract.replace(/<\/?[a-z][^>]*>/gi, ' ')}</p></section>}
+          <SourceAbstract abstract={paper.abstract} />
+
           {/* API Key Required gate card overlay */}
           <div className="rounded-3xl bg-card border border-border p-8 shadow-xs space-y-6 text-center text-foreground relative overflow-hidden max-w-lg mx-auto">
             <div className="relative z-10 space-y-6">

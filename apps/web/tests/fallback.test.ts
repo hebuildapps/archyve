@@ -36,7 +36,7 @@ test('generation preserves the verified record without caching or crediting an a
     }
     return Response.json({ results: [], items: [] });
   });
-  const { POST } = await import('./app/api/research/generate/route');
+  const { POST } = await import('../app/api/research/generate/route');
   for (const [reason, abstract, key, modelOutput] of [
     ['missing_abstract', '<p> </p>', 'test-key', ''],
     ['missing_key', 'Recorded abstract fixture.', '', ''],
@@ -63,7 +63,7 @@ test('generation preserves the verified record without caching or crediting an a
   assert.equal(modelCalls, 3);
 
   // Positive control against the same provider, then schema-valid but unusable output.
-  const { generateResearchDossier } = await import('./lib/ai/pipeline');
+  const { generateResearchDossier } = await import('../lib/ai/pipeline');
   const assessment = {
     summary: 'Fixture summary',
     keyContributions: ['Fixture contribution'],

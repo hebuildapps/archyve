@@ -5,7 +5,7 @@ import { NextRequest } from 'next/server';
 test('keep the publisher record during registry outages without unlocking synthesis', async t => {
   delete process.env.NEXT_PUBLIC_SUPABASE_URL;
   delete process.env.UPSTASH_REDIS_REST_URL;
-  const { POST } = await import('./app/api/research/route');
+  const { POST } = await import('../app/api/research/route');
   const url = 'https://arxiv.org/abs/1706.03762';
   let unavailable = false;
   t.mock.method(globalThis, 'fetch', async (input: RequestInfo | URL) => {
