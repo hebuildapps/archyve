@@ -1,31 +1,34 @@
 import { PublisherAdapter } from './PublisherAdapter';
 import { NormalizedPaper } from '@archyve/shared';
 import { extractAcademicMetaTags } from '../utils/metaExtractor';
-import { scrapeIEEEWithBrightData, normalizeIEEE } from './brightdata';
+import { scrapeIEEEWithBrightData } from './brightdata';
 
 export class IEEEAdapter implements PublisherAdapter {
   name = 'ieee';
 
-  supports(url: string): boolean {
+  private resolve(url: string) {
     try {
-      const parsedUrl = new URL(url);
-      return parsedUrl.hostname.includes('ieeexplore.ieee.org') && parsedUrl.pathname.includes('/document/');
+      const parsed = new URL(url);
+      if (!['http:', 'https:'].includes(parsed.protocol) || parsed.username || parsed.password || parsed.port) return null;
+      if (parsed.hostname !== 'ieeexplore.ieee.org') return null;
+      const document = parsed.pathname.match(/^\/(?:abstract\/)?document\/(\d+)\/?$/);
+      const numbers = parsed.searchParams.getAll('arnumber');
+      const isStamp = /^\/stamp\/stamp(?:\.jsp|PDF\/getPDF\.jsp)$/.test(parsed.pathname);
+      const publisherId = document?.[1] ?? (isStamp && numbers.length === 1 ? numbers[0] : null);
+      if (!publisherId || !/^\d+$/.test(publisherId)) return null;
+      return { publisherId, doi: null, url: `https://ieeexplore.ieee.org/document/${publisherId}` };
     } catch {
-      return false;
+      return null;
     }
   }
 
+  supports(url: string): boolean {
+    return this.resolve(url) !== null;
+  }
+
   parseUrl(url: string): { publisherId: string | null; doi: string | null } {
-    try {
-      const parsedUrl = new URL(url);
-      const docMatch = parsedUrl.pathname.match(/\/document\/(\d+)/);
-      return {
-        publisherId: docMatch ? docMatch[1] : null,
-        doi: null, // IEEE URLs do not contain the DOI directly in the path
-      };
-    } catch {
-      return { publisherId: null, doi: null };
-    }
+    const record = this.resolve(url);
+    return { publisherId: record?.publisherId ?? null, doi: record?.doi ?? null };
   }
 
   async resolveIeeeFromRestApi(publisherId: string, url: string): Promise<NormalizedPaper | null> {
@@ -41,7 +44,7 @@ export class IEEEAdapter implements PublisherAdapter {
       if (res.ok) {
         const data = await res.json();
         const title = data.title || '';
-        const authors = Array.isArray(data.authors) ? data.authors.map((a: any) => a.name) : [];
+        const authors = Array.isArray(data.authors) ? data.authors.map((a: { name: string }) => a.name) : [];
         return {
           title: title || `IEEE Document ${publisherId}`,
           authors: authors.length > 0 ? authors : ['Unknown Author'],
@@ -64,13 +67,12 @@ export class IEEEAdapter implements PublisherAdapter {
   }
 
   async fetchMetadata(
-    url: string,
+    input: string,
     onProgress?: (status: string, percentage: number) => void
   ): Promise<NormalizedPaper | null> {
-    if (!this.supports(url)) return null;
-
-    const { publisherId } = this.parseUrl(url);
-    if (!publisherId) return null;
+    const record = this.resolve(input);
+    if (!record) return null;
+    const { url, publisherId } = record;
 
     const isIdentified = (paper: NormalizedPaper | null): paper is NormalizedPaper =>
       Boolean(paper?.title && !paper.title.startsWith('IEEE Document') && paper.authors.length > 0 && paper.authors[0] !== 'Unknown Author');
