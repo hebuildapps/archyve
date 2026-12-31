@@ -5,38 +5,35 @@ import { extractAcademicMetaTags } from '../utils/metaExtractor';
 export class ElsevierAdapter implements PublisherAdapter {
   name = 'elsevier';
 
-  supports(url: string): boolean {
+  private resolve(url: string) {
     try {
-      const parsedUrl = new URL(url);
-      return (
-        parsedUrl.hostname.includes('sciencedirect.com') &&
-        parsedUrl.pathname.includes('/science/article/pii/')
-      );
+      const parsed = new URL(url);
+      if (!['http:', 'https:'].includes(parsed.protocol) || parsed.username || parsed.password || parsed.port) return null;
+      if (!['sciencedirect.com', 'www.sciencedirect.com'].includes(parsed.hostname)) return null;
+      const match = parsed.pathname.match(/^\/science\/article\/(?:(?:abs|pdf)\/)?pii\/([a-z0-9]{12,25})(?:\.pdf)?\/?$/i);
+      if (!match) return null;
+      const publisherId = match[1];
+      return { publisherId, doi: null, url: `https://www.sciencedirect.com/science/article/pii/${publisherId}` };
     } catch {
-      return false;
+      return null;
     }
+  }
+
+  supports(url: string): boolean {
+    return this.resolve(url) !== null;
   }
 
   parseUrl(url: string): { publisherId: string | null; doi: string | null } {
-    try {
-      const parsedUrl = new URL(url);
-      const piiMatch = parsedUrl.pathname.match(/\/science\/article\/pii\/([A-Za-z0-9]+)/);
-      return {
-        publisherId: piiMatch ? piiMatch[1] : null,
-        doi: null, // PII is different from DOI, though ScienceDirect contains metadata tags with DOI
-      };
-    } catch {
-      return { publisherId: null, doi: null };
-    }
+    const record = this.resolve(url);
+    return { publisherId: record?.publisherId ?? null, doi: record?.doi ?? null };
   }
 
   async fetchMetadata(
-    url: string,
-    onProgress?: (status: string, percentage: number) => void
+    input: string
   ): Promise<NormalizedPaper | null> {
-    if (!this.supports(url)) return null;
-
-    const { publisherId } = this.parseUrl(url);
+    const record = this.resolve(input);
+    if (!record) return null;
+    const { url, publisherId } = record;
 
     try {
       const response = await fetch(url, {
