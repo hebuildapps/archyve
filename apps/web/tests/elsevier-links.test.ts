@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { ElsevierAdapter } from './lib/adapters/ElsevierAdapter';
+import { ElsevierAdapter } from '../lib/adapters/ElsevierAdapter';
 
 test('Elsevier link variants resolve to a single HTML record', async (t) => {
   const adapter = new ElsevierAdapter();
@@ -11,7 +11,14 @@ test('Elsevier link variants resolve to a single HTML record', async (t) => {
   assert.deepEqual(adapter.parseUrl(variant), adapter.parseUrl(canonical));
   assert.equal(adapter.supports(canonical.replace(new URL(canonical).host, '$&.invalid')), false);
   assert.equal(adapter.supports(canonical.replace('https:', 'ftp:')), false);
-  assert.equal(adapter.supports(canonical + '/other'), false);
+  for (const link of [
+    canonical + '/pdfft?md5=abc&pid=1-s2.0-S000437022200055X-main.pdf',
+    canonical.replace('/pii/', '/am/pii/'),
+    'https://linkinghub.elsevier.com/retrieve/pii/S000437022200055X',
+    canonical + ')', canonical + ',', canonical + '.', canonical + '&via=ihub',
+  ]) assert.deepEqual(adapter.parseUrl(link), adapter.parseUrl(canonical), link);
+  assert.equal(adapter.supports('https://www.sciencedirect.com/science/article/pii/short'), false);
+  assert.equal(adapter.supports('https://www.sciencedirect.com/journal/artificial-intelligence'), false);
   assert.equal(adapter.parseUrl(variant.replace('/abs/', '/pdf/')).publisherId, 'S000437022200055X');
 
   const requests: string[] = [];

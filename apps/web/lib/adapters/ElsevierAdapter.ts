@@ -9,8 +9,12 @@ export class ElsevierAdapter implements PublisherAdapter {
     try {
       const parsed = new URL(url);
       if (!['http:', 'https:'].includes(parsed.protocol) || parsed.username || parsed.password || parsed.port) return null;
-      if (!['sciencedirect.com', 'www.sciencedirect.com'].includes(parsed.hostname)) return null;
-      const match = parsed.pathname.match(/^\/science\/article\/(?:(?:abs|pdf)\/)?pii\/([a-z0-9]{12,25})(?:\.pdf)?\/?$/i);
+      // Anything after the PII is another view (such as /pdfft) or stray text copied with the link.
+      const match = ['sciencedirect.com', 'www.sciencedirect.com'].includes(parsed.hostname)
+        ? parsed.pathname.match(/^\/science\/article\/(?:(?:abs|pdf|am)\/)?pii\/([a-z0-9]{12,25})(?![a-z0-9])/i)
+        : parsed.hostname === 'linkinghub.elsevier.com'
+          ? parsed.pathname.match(/^\/retrieve\/pii\/([a-z0-9]{12,25})(?![a-z0-9])/i)
+          : null;
       if (!match) return null;
       const publisherId = match[1];
       return { publisherId, doi: null, url: `https://www.sciencedirect.com/science/article/pii/${publisherId}` };
