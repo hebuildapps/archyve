@@ -89,6 +89,7 @@ export async function getStoredPaper(url: string, doi?: string | null): Promise<
     const result: ResearchResult = {
       summary: resultDb.summary,
       keyContributions: resultDb.key_contributions,
+      contributionEvidence: resultDb.read_recommendation.contributionEvidence,
       readRecommendation: {
         score: resultDb.read_recommendation.score,
         explanation: resultDb.read_recommendation.explanation,
@@ -159,7 +160,8 @@ export async function storePaperResult(
       paper_id: paperId,
       summary: result.summary,
       key_contributions: result.keyContributions,
-      read_recommendation: result.readRecommendation,
+      // Kept inside this JSON column so the quotes need no database change.
+      read_recommendation: { ...result.readRecommendation, contributionEvidence: result.contributionEvidence },
       open_access: result.openAccess,
       research_context: result.researchContext,
       related_concepts: result.relatedConcepts,

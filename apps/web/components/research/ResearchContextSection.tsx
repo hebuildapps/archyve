@@ -1,13 +1,18 @@
 import React from 'react';
+import { findPassage } from '@/lib/ai/grounding';
 
 interface ResearchContextSectionProps {
+  abstract?: string | null;
   keyContributions: string[];
+  evidence?: string[];
   researchContext: string;
   relatedConcepts: string[];
 }
 
 export function ResearchContextSection({
+  abstract,
   keyContributions,
+  evidence,
   researchContext,
   relatedConcepts,
 }: ResearchContextSectionProps) {
@@ -19,16 +24,32 @@ export function ResearchContextSection({
           Key Technical Points Identified
         </h2>
         <ul className="space-y-3">
-          {keyContributions.map((contribution, index) => (
-            <li key={index} className="flex items-start gap-3 text-foreground/90 text-sm leading-relaxed">
-              <span className="mt-2 w-1.5 h-1.5 rounded-full bg-brand-primary shrink-0" />
-              <span>{contribution}</span>
-            </li>
-          ))}
+          {keyContributions.map((contribution, index) => {
+            // Dossiers saved before quotes were recorded fall back to matching by wording.
+            const passage = evidence ? evidence[index] : findPassage(contribution, abstract);
+            return (
+              <li key={index} className="flex items-start gap-3 text-foreground/90 text-sm leading-relaxed">
+                <span className="mt-2 w-1.5 h-1.5 rounded-full bg-brand-primary shrink-0" />
+                <div>
+                  <span>{contribution}</span>
+                  {passage ? (
+                    <blockquote className="mt-1.5 text-xs text-muted-foreground leading-relaxed">
+                      From the abstract: “{passage}”
+                    </blockquote>
+                  ) : (
+                    <p className="mt-1.5 text-xs text-muted-foreground">
+                      No supporting sentence found in the abstract. Check this against the paper.
+                    </p>
+                  )}
+                </div>
+              </li>
+            );
+          })}
         </ul>
       </div>
 
       {/* Domain Context */}
+      {researchContext && (
       <div>
         <h2 className="text-xs font-mono uppercase tracking-wider text-brand-primary mb-3 font-semibold">
           Research Context
@@ -37,6 +58,7 @@ export function ResearchContextSection({
           {researchContext}
         </p>
       </div>
+      )}
 
       {/* Related Concepts */}
       {relatedConcepts.length > 0 && (

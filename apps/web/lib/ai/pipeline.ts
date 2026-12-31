@@ -5,7 +5,8 @@ import { GroqProvider } from './providers/GroqProvider';
 
 import { fetchRelatedPapers } from '../enrichment/related';
 import { searchGithubImplementations } from '../enrichment/github';
-import { describeProviderError, ProviderFailure, toProviderError } from './providerError';
+import { groundResult } from './grounding';
+import { describeProviderError, ProviderError, ProviderFailure, toProviderError } from './providerError';
 
 const geminiProvider = new GeminiProvider();
 const groqProvider = new GroqProvider();
@@ -65,11 +66,9 @@ export async function generateResearchDossier(
       relatedPapers,
       implementations
     );
-    // The shared schema accepts empty strings, which cannot support an assessment.
-    if (!result.summary.trim() || !result.readRecommendation.explanation.trim()) {
-      throw new Error('Empty analysis');
-    }
-    return { status: 'generated', result };
+    const grounded = groundResult(result, paper);
+    if (!grounded) throw new ProviderError('invalid_output');
+    return { status: 'generated', result: grounded };
   } catch (error) {
     const failure = toProviderError(error);
     return { status: 'metadata_only', reason: failure.reason, message: describeProviderError(failure) };

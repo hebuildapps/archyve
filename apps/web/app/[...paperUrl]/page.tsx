@@ -13,6 +13,7 @@ import { ShouldIReadCard } from '@/components/research/ShouldIReadCard';
 import { OpenAccessSection } from '@/components/research/OpenAccessSection';
 import { ResearchContextSection } from '@/components/research/ResearchContextSection';
 import { RelatedResourcesSection } from '@/components/research/RelatedResourcesSection';
+import { plainText } from '@/lib/ai/grounding';
 import { researchLines } from '@/lib/utils/researchStream';
 import { SourcesSection } from '@/components/research/SourcesSection';
 import { LoadingSkeleton, LoadingStep } from '@/components/research/LoadingSkeleton';
@@ -690,13 +691,24 @@ export default function ResearchDossierPage() {
 
         <SummarySection summary={result.summary} />
 
-        <ShouldIReadCard
-          score={result.readRecommendation.score}
-          explanation={result.readRecommendation.explanation}
-          relevanceTopics={result.readRecommendation.relevanceTopics}
-          difficulty={result.readRecommendation.difficulty}
-          estimatedReadingTime={result.readRecommendation.estimatedReadingTime}
-        />
+        {plainText(paper.abstract) ? (
+          <>
+            <p className="text-xs text-muted-foreground mb-4">
+              Written by AI from the abstract. The full paper was not read.
+            </p>
+            <ShouldIReadCard
+              score={result.readRecommendation.score}
+              explanation={result.readRecommendation.explanation}
+              relevanceTopics={result.readRecommendation.relevanceTopics}
+              difficulty={result.readRecommendation.difficulty}
+              estimatedReadingTime={result.readRecommendation.estimatedReadingTime}
+            />
+          </>
+        ) : (
+          <p className="text-sm text-muted-foreground mb-10">
+            No reading recommendation: this paper has no abstract on record to base one on.
+          </p>
+        )}
 
         <OpenAccessSection
           available={result.openAccess.available}
@@ -705,7 +717,9 @@ export default function ResearchDossierPage() {
         />
 
         <ResearchContextSection
+          abstract={paper.abstract}
           keyContributions={result.keyContributions}
+          evidence={result.contributionEvidence}
           researchContext={result.researchContext}
           relatedConcepts={result.relatedConcepts}
         />
