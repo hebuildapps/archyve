@@ -138,7 +138,7 @@ export default function Home() {
       new URL(trimmed);
       const adapter = getAdapterForUrl(trimmed);
       if (!adapter) {
-        setError('URL not supported yet. Please paste a link from arXiv, PubMed, IEEE, ScienceDirect, Springer, or JSTOR.');
+        setError('URL not supported yet. Please paste a link from arXiv, PubMed, IEEE, ScienceDirect, Springer, JSTOR, PMC, or doi.org.');
         return;
       }
       const pathUrl = encodeURIComponent(trimmed);

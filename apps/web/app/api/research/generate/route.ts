@@ -7,6 +7,7 @@ import { storePaperResult, logAnalytics } from '@/lib/db/supabase';
 import { fetchCrossrefMetadata } from '@/lib/enrichment/crossref';
 import { fetchOpenAlexMetadata, findDoiByTitleAndAuthor } from '@/lib/enrichment/openalex';
 import { checkUnpaywallOpenAccess, OpenAccessResult } from '@/lib/enrichment/unpaywall';
+import { trackOutcome } from '@/lib/observability/outcomes';
 import { validateAndMergeMetadata } from '@/lib/enrichment/validation';
 import { generateResearchDossier } from '@/lib/ai/pipeline';
 
@@ -22,6 +23,7 @@ export async function POST(req: NextRequest) {
     // 1. Verify Authentication Session (Supabase Auth)
     const authHeader = req.headers.get('Authorization');
     if (!authHeader || !authHeader.startsWith('Bearer ')) {
+      trackOutcome(req, 'generate', 'unknown').update('error', { reason: 'signed_out' });
       return NextResponse.json(
         { error: 'Unauthorized: Session token missing' },
         { status: 401 }
@@ -39,30 +41,25 @@ export async function POST(req: NextRequest) {
     const { data: { user }, error: authError } = await client.auth.getUser(token);
     if (authError || !user) {
       console.error('Supabase auth error in generate route:', authError);
+      trackOutcome(req, 'generate', 'unknown').update('error', { reason: 'signed_out' });
       return NextResponse.json(
         { error: 'Unauthorized: Invalid or expired session' },
         { status: 401 }
       );
     }
     
-    // 2. Validate API Key header
+    // 2. An AI key is optional for viewing verified metadata.
     const apiKey = req.headers.get('x-gemini-key') || req.headers.get('x-groq-key') || req.headers.get('x-ai-key');
     const provider = req.headers.get('x-ai-provider') || 'gemini';
     const model = req.headers.get('x-ai-model');
 
-    if (!apiKey) {
-      return NextResponse.json(
-        { error: 'API key is required for dossier generation. Please configure it in Settings.' },
-        { status: 400 }
-      );
-    }
-    
     // 3. Validate NormalizedPaper request body
     const body = await req.json();
     const trigger = typeof body.trigger === 'string' ? body.trigger : 'url_prepend';
     const parseResult = NormalizedPaperSchema.safeParse(body.paper);
     
     if (!parseResult.success) {
+      trackOutcome(req, 'generate', 'unknown').update('error', { reason: 'invalid_request' });
       return NextResponse.json(
         { error: 'Invalid paper metadata payload', details: parseResult.error.format() },
         { status: 400 }
@@ -72,17 +69,21 @@ export async function POST(req: NextRequest) {
     const paper = parseResult.data;
     const adapter = getAdapterForUrl(paper.url);
     if (!adapter) {
+      trackOutcome(req, 'generate', 'unknown').update('error', { reason: 'unsupported_link' });
       return NextResponse.json(
         { error: 'Unsupported paper publisher adapter' },
         { status: 400 }
       );
     }
 
+    const outcome = trackOutcome(req, 'generate', adapter.name);
     const encoder = new TextEncoder();
     const stream = new ReadableStream({
+      cancel: outcome.abandoned,
       async start(controller) {
         const sendUpdate = (status: string, percentage: number, message: string, data?: any) => {
           console.log(`[STREAM UPDATE] Status: ${status} | %: ${percentage} | Msg: ${message}`);
+          outcome.update(status, data);
           controller.enqueue(encoder.encode(JSON.stringify({ status, percentage, message, data }) + '\n'));
         };
 
@@ -138,17 +139,31 @@ export async function POST(req: NextRequest) {
 
           if (mergedPaper.confidenceScore < 0.5) {
             console.log('>> Confidence Score too low (<0.5). Blocking AI generation.');
-            sendUpdate('error', 0, 'Could not confidently identify this paper. AI generation is blocked.');
+            if (!crossrefData && !openalexData) {
+              sendUpdate('metadata_only', 100,
+                'The registries could not reverify this record. Retry later for an AI assessment.',
+                { paper: mergedPaper, reason: 'unverified_metadata' });
+            } else {
+              sendUpdate('error', 0, 'The registry records did not match this paper. Check its DOI before retrying.');
+            }
             controller.close();
             return;
           }
           
-          // 7. AI Analysis (Interpretation Phase)
-          console.log('>> Starting AI Analysis...');
-          sendUpdate('interpreting', 75, `Generating structured AI analysis dossier using ${provider.toUpperCase()}...`);
-          const dossier = await generateResearchDossier(mergedPaper, openAccessResult, apiKey, provider, model);
-          console.log('>> AI Analysis completed. Dossier summary length:', dossier.summary?.length);
-          
+          // 7. Only a validated synthesis may be attributed to AI, stored or counted as generated.
+          sendUpdate('interpreting', 75, 'Checking available evidence for analysis...');
+          const analysis = await generateResearchDossier(mergedPaper, openAccessResult, apiKey, provider, model);
+          if (analysis.status === 'metadata_only') {
+            sendUpdate('metadata_only', 100, analysis.message, {
+              paper: mergedPaper,
+              reason: analysis.reason,
+              openAccess: openAccessResult,
+            });
+            controller.close();
+            return;
+          }
+          const dossier = analysis.result;
+
           // 8. Attach Attributions
           console.log('>> Attaching source attributions...');
           sendUpdate('indexing', 90, 'Attaching data source attributions...');
@@ -219,9 +234,9 @@ export async function POST(req: NextRequest) {
           
           // Cache under multiple keys to ensure page refresh can find it by URL or publisherId
           const cacheKeysToSet = new Set<string>();
-          if (doi) cacheKeysToSet.add(getCacheKey(doi));
-          if (urlIdentifiers.publisherId) cacheKeysToSet.add(getCacheKey(urlIdentifiers.publisherId));
-          cacheKeysToSet.add(getCacheKey(paper.url));
+          if (doi) cacheKeysToSet.add(getCacheKey(doi, 'doi'));
+          if (urlIdentifiers.publisherId) cacheKeysToSet.add(getCacheKey(urlIdentifiers.publisherId, adapter.name));
+          cacheKeysToSet.add(getCacheKey(paper.url, 'url'));
 
           for (const key of cacheKeysToSet) {
             console.log('>> Setting Redis cache key:', key);

@@ -1,4 +1,5 @@
 import { AIProvider } from './AIProvider';
+import { assertProviderOk, parseModelJson, PROVIDER_TIMEOUT_MS } from '../providerError';
 import { NormalizedPaper, ResearchResult, ResearchResultSchema } from '@archyve/shared';
 import { OpenAccessResult } from '../../enrichment/unpaywall';
 
@@ -14,6 +15,11 @@ const geminiResponseSchema = {
       type: "ARRAY",
       items: { type: "STRING" },
       description: "List of the most significant novel contributions made by the paper."
+    },
+    contributionEvidence: {
+      type: "ARRAY",
+      items: { type: "STRING" },
+      description: "For each key contribution, in the same order, the abstract sentence that supports it, or an empty string."
     },
     readRecommendation: {
       type: "OBJECT",
@@ -84,6 +90,7 @@ const geminiResponseSchema = {
   required: [
     "summary",
     "keyContributions",
+    "contributionEvidence",
     "readRecommendation",
     "researchContext",
     "relatedConcepts",
@@ -151,11 +158,13 @@ CRITICAL PROVENANCE AND CLAIM SAFETY RULES:
 3. For 'relatedPapers' in the JSON schema, you MUST only use papers listed under 'VERIFIED RELATED LITERATURE' above. For each, preserve their title/authors exactly, and describe their relationship to our main paper. Do not invent any new papers or URLs. If 'NO RELATED PAPERS FOUND' is indicated, you MUST return an empty array [].
 4. For 'implementations' in the JSON schema, you MUST only use repositories listed under 'VERIFIED CODE IMPLEMENTATIONS/REPOSITORIES' above. Do not invent any new repositories or URLs. If 'NO CODE IMPLEMENTATIONS FOUND' is indicated, you MUST return an empty array [].
 5. For 'readRecommendation.score', critically evaluate the paper on a 1.0 to 5.0 scale (e.g., 2.5, 3.4, 4.1, 4.8) based on methodological rigor, novelty, sample size, and practical utility. Do NOT default to any fixed score.
-6. Return the output matching the requested schema structure strictly.`;
+6. For 'contributionEvidence', give one entry per key contribution, in the same order. Copy the single sentence of the abstract that best supports it, word for word. Use an empty string if no sentence supports it.
+7. Return the output matching the requested schema structure strictly.`;
 
 
     const response = await fetch(url, {
       method: 'POST',
+      signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
       headers: {
         'Content-Type': 'application/json',
       },
@@ -173,9 +182,7 @@ CRITICAL PROVENANCE AND CLAIM SAFETY RULES:
       }),
     });
 
-    if (!response.ok) {
-      throw new Error(`Gemini API error: ${response.statusText} (${response.status})`);
-    }
+    await assertProviderOk(response);
 
     const resJson = await response.json();
     const textOutput = resJson.candidates?.[0]?.content?.parts?.[0]?.text;
@@ -184,7 +191,7 @@ CRITICAL PROVENANCE AND CLAIM SAFETY RULES:
       throw new Error('Empty output from Gemini API');
     }
 
-    const parsedData = JSON.parse(textOutput);
+    const parsedData = parseModelJson(textOutput);
 
     // Post-generation validation layer: filter out any candidates not matching verified retrieval results
     const verifiedRelated: any[] = [];

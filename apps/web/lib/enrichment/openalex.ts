@@ -1,10 +1,43 @@
 import { NormalizedPaper } from '@archyve/shared';
-import { ENRICHMENT_CACHE } from './fetchCache';
+import { arxivIdFromDoi, bareDoi } from '../utils/doi';
+import { ENRICHMENT_CACHE, RegistryMiss } from './fetchCache';
+
+// Reject sparse, conflicting or excessive indexes instead of filling gaps with guesses.
+export function restoreAbstract(index: unknown): string | undefined {
+  if (!index || typeof index !== 'object' || Array.isArray(index)) return;
+  const words = new Map<number, string>();
+  for (const [word, positions] of Object.entries(index)) {
+    if (!word.trim() || !Array.isArray(positions)) return;
+    for (const position of positions) {
+      if (!Number.isInteger(position) || position < 0 || position >= 20000 || words.has(position)) return;
+      words.set(position, word);
+    }
+  }
+  const ordered: string[] = [];
+  for (let i = 0; i < words.size; i++) {
+    const word = words.get(i);
+    if (!word) return;
+    ordered.push(word);
+  }
+  return ordered.join(' ') || undefined;
+}
+
+/**
+ * OpenAlex files a preprint under its journal DOI once published (BERT is one example), so a
+ * different DOI is only accepted when the record itself lists the requested arXiv ID.
+ */
+function isRequestedWork(item: { doi?: unknown; ids?: { arxiv?: unknown } }, requested: string): boolean {
+  if (bareDoi(item.doi) && bareDoi(item.doi) === bareDoi(requested)) return true;
+  const arxivId = arxivIdFromDoi(requested);
+  const listed = item.ids?.arxiv;
+  return Boolean(arxivId && typeof listed === 'string' &&
+    listed.toLowerCase().replace(/^https?:\/\/arxiv\.org\/abs\//, '').replace(/v\d+$/, '') === arxivId);
+}
 
 /**
  * Fetch paper metadata from OpenAlex by DOI.
  */
-export async function fetchOpenAlexMetadata(doi: string): Promise<Partial<NormalizedPaper> | null> {
+export async function fetchOpenAlexMetadata(doi: string, onMiss?: (reason: RegistryMiss) => void): Promise<Partial<NormalizedPaper> | null> {
   const cleanDoi = doi.trim();
   // OpenAlex works URL format for DOIs
   const url = `https://api.openalex.org/works/https://doi.org/${encodeURIComponent(cleanDoi)}`;
@@ -12,12 +45,14 @@ export async function fetchOpenAlexMetadata(doi: string): Promise<Partial<Normal
   try {
     const response = await fetch(url, {
       ...ENRICHMENT_CACHE,
+      signal: AbortSignal.timeout(6500),
       headers: {
         'User-Agent': 'ArchyveResearchAgent/2.0 (mailto:hello@archyve.app)',
       },
     });
 
     if (!response.ok) {
+      onMiss?.(response.status === 404 ? 'not_listed' : 'unavailable');
       console.warn(`OpenAlex API responded with status ${response.status} for DOI ${cleanDoi}`);
       return null;
     }
@@ -26,6 +61,11 @@ export async function fetchOpenAlexMetadata(doi: string): Promise<Partial<Normal
 
     const title = item.title;
     
+    if (!isRequestedWork(item, cleanDoi) || typeof title !== 'string' || !title.trim()) {
+      onMiss?.('not_listed');
+      return null;
+    }
+
     // Extract authors
     const authors: string[] = [];
     if (Array.isArray(item.authorships)) {
@@ -48,10 +88,11 @@ export async function fetchOpenAlexMetadata(doi: string): Promise<Partial<Normal
       publisher: item.primary_location?.source?.host_organization_name || undefined,
       publicationYear,
       venue,
-      abstract: item.abstract || undefined, // Note: OpenAlex abstracts might be stored as an inverted index, so this is a partial helper
+      abstract: (typeof item.abstract === 'string' && item.abstract.trim()) || restoreAbstract(item.abstract_inverted_index),
     };
   } catch (error) {
     console.error(`OpenAlex lookup failed for DOI ${cleanDoi}:`, error);
+    onMiss?.('unavailable');
     return null;
   }
 }
@@ -68,6 +109,7 @@ export async function findDoiByTitleAndAuthor(title: string, authors?: string[])
   try {
     const response = await fetch(url, {
       ...ENRICHMENT_CACHE,
+      signal: AbortSignal.timeout(6500),
       headers: {
         'User-Agent': 'ArchyveResearchAgent/2.0 (mailto:hello@archyve.app)',
       },

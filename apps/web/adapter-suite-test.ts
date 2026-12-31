@@ -41,7 +41,7 @@ async function runAdapterSuite() {
 
   // 1. Registry & Router Tests (getAdapterForUrl)
   console.log('--- Test 1: Adapter Registry & Dynamic Routing ---');
-  assert(adapters.length === 6, `Expected 6 registered adapters, found ${adapters.length}`);
+  assert(adapters.length === 7, `Expected 7 registered adapters, found ${adapters.length}`);
 
   const routingCases = [
     { url: 'https://arxiv.org/abs/1706.03762', expectedName: 'arxiv' },

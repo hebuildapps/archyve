@@ -4,6 +4,8 @@ import { SourceSchema } from './source.schema';
 export const ResearchResultSchema = z.object({
   summary: z.string(),
   keyContributions: z.array(z.string()),
+  // The abstract sentence behind each contribution, in the same order. Empty when there is none.
+  contributionEvidence: z.array(z.string()).optional(),
   readRecommendation: z.object({
     score: z.number().min(1).max(5),
     explanation: z.string(),

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { PaperRequestSchema } from '@archyve/shared';
-import { getAdapterForUrl } from '@/lib/adapters';
+import { DoiAdapter, getAdapterForUrl } from '@/lib/adapters';
 import {
   getCacheKey,
   getCachedResult,
@@ -9,8 +9,11 @@ import {
 import { getStoredPaper, logAnalytics } from '@/lib/db/supabase';
 import { fetchCrossrefMetadata } from '@/lib/enrichment/crossref';
 import { fetchOpenAlexMetadata, findDoiByTitleAndAuthor } from '@/lib/enrichment/openalex';
+import type { RegistryMiss } from '@/lib/enrichment/fetchCache';
 import { checkUnpaywallOpenAccess } from '@/lib/enrichment/unpaywall';
-import { validateAndMergeMetadata } from '@/lib/enrichment/validation';
+import { findDoiByPublisherId } from '@/lib/enrichment/publisherIds';
+import { trackOutcome } from '@/lib/observability/outcomes';
+import { isPlaceholderTitle, validateAndMergeMetadata } from '@/lib/enrichment/validation';
 
 export const dynamic = 'force-dynamic';
 
@@ -21,6 +24,7 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
     const parseResult = PaperRequestSchema.safeParse(body);
     if (!parseResult.success) {
+      trackOutcome(req, 'lookup', 'unknown').update('error', { reason: 'invalid_request' });
       return NextResponse.json(
         { error: 'Invalid request format', details: parseResult.error.format() },
         { status: 400 }
@@ -32,16 +36,20 @@ export async function POST(req: NextRequest) {
     
     const adapter = getAdapterForUrl(url);
     if (!adapter) {
+      trackOutcome(req, 'lookup', 'unknown').update('error', { reason: 'unsupported_link' });
       return NextResponse.json(
         { error: 'Unsupported publisher or domain' },
         { status: 404 }
       );
     }
 
+    const outcome = trackOutcome(req, 'lookup', adapter.name);
     const encoder = new TextEncoder();
     const stream = new ReadableStream({
+      cancel: outcome.abandoned,
       async start(controller) {
         const sendUpdate = (status: string, percentage: number, message: string, data?: any) => {
+          outcome.update(status, data);
           controller.enqueue(encoder.encode(JSON.stringify({ status, percentage, message, data }) + '\n'));
         };
 
@@ -50,7 +58,8 @@ export async function POST(req: NextRequest) {
           const urlIdentifiers = adapter.parseUrl(url);
           console.log('>> RESEARCH ROUTE START. identifiers:', JSON.stringify(urlIdentifiers));
           const identifierKey = urlIdentifiers.doi || urlIdentifiers.publisherId || url;
-          const cacheKey = getCacheKey(identifierKey);
+          const cacheKey = getCacheKey(identifierKey,
+            urlIdentifiers.doi ? 'doi' : urlIdentifiers.publisherId ? adapter.name : 'url');
           
           sendUpdate('cache', 2, 'Checking cache & database persistence...');
 
@@ -85,7 +94,8 @@ export async function POST(req: NextRequest) {
           console.log('>> Triggering publisher adapter fetchMetadata...');
           sendUpdate('scraping', 5, `Contacting ${adapter.name.toUpperCase()} publisher scraper...`);
           
-          const adapterPaper = await adapter.fetchMetadata(url, (statusText, percentOffset) => {
+          const registry = adapter instanceof DoiAdapter ? await adapter.resolve(url) : null;
+          const adapterPaper = adapter instanceof DoiAdapter ? registry?.paper : await adapter.fetchMetadata(url, (statusText, percentOffset) => {
             const mappedPercent = 5 + Math.round((percentOffset / 100) * 10);
             console.log(`>> Scraper progress: ${mappedPercent}% - ${statusText}`);
             sendUpdate('scraping', mappedPercent, statusText);
@@ -93,7 +103,9 @@ export async function POST(req: NextRequest) {
 
           if (!adapterPaper) {
             console.error('>> Scraper returned null paper!');
-            sendUpdate('error', 0, `Failed to scrape paper metadata using adapter: ${adapter.name}`);
+            sendUpdate('error', 0, adapter instanceof DoiAdapter
+              ? 'No matching DOI record was returned by Crossref or OpenAlex. Check the DOI, retry later or paste the publisher link.'
+              : `Failed to scrape paper metadata using adapter: ${adapter.name}`);
             controller.close();
             return;
           }
@@ -103,19 +115,27 @@ export async function POST(req: NextRequest) {
           console.log('>> Querying Crossref/OpenAlex for 20% identity check...');
           sendUpdate('enriching', 15, 'Querying discovery sources for identity validation...');
           let doi = adapterPaper.doi || urlIdentifiers.doi;
-          if (!doi && adapterPaper.title && !adapterPaper.title.startsWith('IEEE Document')) {
+          if (!doi && urlIdentifiers.publisherId) {
+            doi = await findDoiByPublisherId(adapter.name, urlIdentifiers.publisherId);
+            if (doi) adapterPaper.doi = doi;
+          }
+          if (!doi && adapterPaper.title && !isPlaceholderTitle(adapterPaper.title)) {
             console.log('>> DOI missing, querying findDoiByTitleAndAuthor...');
             doi = await findDoiByTitleAndAuthor(adapterPaper.title, adapterPaper.authors);
             console.log('>> Resolved DOI:', doi);
           }
 
+          const misses: RegistryMiss[] = [];
           let crossrefData = null;
           let openalexData = null;
-          if (doi) {
+          if (registry) {
+            crossrefData = registry.crossref;
+            openalexData = registry.openalex;
+          } else if (doi) {
             console.log('>> Fetching crossref and openalex for validation...');
             const [cr, oa] = await Promise.all([
-              fetchCrossrefMetadata(doi).catch(() => null),
-              fetchOpenAlexMetadata(doi).catch(() => null),
+              fetchCrossrefMetadata(doi, (reason) => misses.push(reason)).catch(() => null),
+              fetchOpenAlexMetadata(doi, (reason) => misses.push(reason)).catch(() => null),
             ]);
             crossrefData = cr;
             openalexData = oa;
@@ -128,7 +148,21 @@ export async function POST(req: NextRequest) {
 
           if (validatedPaper.confidenceScore < 0.5) {
             console.log('>> Confidence Score too low (<0.5). Blocking checkpoint.');
-            sendUpdate('error', 0, 'Could not confidently validate paper identity.');
+            const hasRecord = adapterPaper.title.trim() && adapterPaper.authors.some(
+              author => author.trim() && author !== 'Unknown Author'
+            ) && adapterPaper.confidenceScore >= 0.5;
+            const notListed = misses.length > 0 && misses.every((reason) => reason === 'not_listed');
+            if (!crossrefData && !openalexData && hasRecord) {
+              sendUpdate('metadata_only', 100,
+                notListed
+                  ? 'Crossref and OpenAlex do not list this paper yet, so we could not verify it. New papers can take a few days to appear.'
+                  : 'The services we use to verify papers did not respond. Retry in a few minutes to get an AI assessment.',
+                { paper: validatedPaper, reason: notListed ? 'not_listed_yet' : 'registries_unavailable' });
+            } else {
+              sendUpdate('error', 0, crossrefData || openalexData
+                ? 'The records did not match reliably. Check the title and DOI on the publisher page before retrying.'
+                : 'No verifiable paper record was returned. Check the article link or retry later.');
+            }
             controller.close();
             return;
           }

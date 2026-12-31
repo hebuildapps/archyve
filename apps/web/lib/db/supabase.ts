@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 import { NormalizedPaper, ResearchResult, Source } from '@archyve/shared';
+import type { AnalyzeOutcome } from '@/lib/observability/outcomes';
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
 const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
@@ -89,6 +90,7 @@ export async function getStoredPaper(url: string, doi?: string | null): Promise<
     const result: ResearchResult = {
       summary: resultDb.summary,
       keyContributions: resultDb.key_contributions,
+      contributionEvidence: resultDb.read_recommendation.contributionEvidence,
       readRecommendation: {
         score: resultDb.read_recommendation.score,
         explanation: resultDb.read_recommendation.explanation,
@@ -159,7 +161,8 @@ export async function storePaperResult(
       paper_id: paperId,
       summary: result.summary,
       key_contributions: result.keyContributions,
-      read_recommendation: result.readRecommendation,
+      // Kept inside this JSON column so the quotes need no database change.
+      read_recommendation: { ...result.readRecommendation, contributionEvidence: result.contributionEvidence },
       open_access: result.openAccess,
       research_context: result.researchContext,
       related_concepts: result.relatedConcepts,
@@ -228,6 +231,18 @@ export async function logAnalytics(
   } catch (error) {
     console.error('Analytics log exception:', error);
   }
+}
+
+/**
+ * Save how one stage of an Analyze attempt ended. A retried stage replaces its earlier row.
+ */
+export async function storeOutcome(outcome: AnalyzeOutcome): Promise<void> {
+  if (!supabase) return;
+  const { error } = await supabase
+    .from('analyze_outcomes')
+    .upsert(outcome, { onConflict: 'attempt_id,stage' })
+    .then((response: { error: { code?: string } | null }) => response, () => ({ error: { code: 'network' } }));
+  if (error) console.warn('Analyze outcome not stored:', error.code);
 }
 
 /**

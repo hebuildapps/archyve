@@ -1,4 +1,5 @@
 import { AIProvider } from './AIProvider';
+import { assertProviderOk, parseModelJson, PROVIDER_TIMEOUT_MS } from '../providerError';
 import { NormalizedPaper, ResearchResult, ResearchResultSchema } from '@archyve/shared';
 import { OpenAccessResult } from '../../enrichment/unpaywall';
 
@@ -39,6 +40,7 @@ The JSON output must exactly match this structure:
 {
   "summary": "A concise, editorial explanation of the paper's core premise, methodology, and outcome.",
   "keyContributions": ["contribution 1", "contribution 2"],
+  "contributionEvidence": ["abstract sentence supporting contribution 1", "abstract sentence supporting contribution 2"],
   "readRecommendation": {
     "score": 3.8,
     "explanation": "A short, persuasive argument for why or why not a researcher should invest time reading this paper.",
@@ -73,7 +75,8 @@ CRITICAL PROVENANCE AND CLAIM SAFETY RULES:
 2. Do NOT invent or guess any facts, publication years, DOIs, authors, or quantitative results (e.g., specific measurement metrics or decibels) that are not directly supported by the target paper metadata and abstract.
 3. For 'relatedPapers', you MUST only select from the list under VERIFIED RELATED LITERATURE below. For each, preserve their title/authors exactly, and describe their relationship to our main paper. Do not invent any new papers or URLs. If 'NO RELATED PAPERS FOUND' is indicated, return an empty array [].
 4. For 'implementations', you MUST only select from the list under VERIFIED CODE IMPLEMENTATIONS/REPOSITORIES below. Do not invent any new repositories or URLs. If 'NO CODE IMPLEMENTATIONS FOUND' is indicated, return an empty array [].
-5. For 'readRecommendation.score', critically and dynamically evaluate the paper on a 1.0 to 5.0 scale based on its methodological rigor, uniqueness, sample size/breadth, and practical utility. Do NOT default to any fixed score.`;
+5. For 'readRecommendation.score', critically and dynamically evaluate the paper on a 1.0 to 5.0 scale based on its methodological rigor, uniqueness, sample size/breadth, and practical utility. Do NOT default to any fixed score.
+6. For 'contributionEvidence', give one entry per key contribution, in the same order. Copy the single sentence of the abstract that best supports it, word for word. Use an empty string if no sentence supports it.`;
 
  
     const userPrompt = `Analyze this academic paper metadata and generate the dossier:
@@ -97,6 +100,7 @@ Return the output matching the requested JSON structure strictly. Do not include
 
     const response = await fetch(url, {
       method: 'POST',
+      signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
       headers: {
         'Content-Type': 'application/json',
         'Authorization': `Bearer ${apiKey}`
@@ -112,9 +116,7 @@ Return the output matching the requested JSON structure strictly. Do not include
       })
     });
 
-    if (!response.ok) {
-      throw new Error(`Groq API error: ${response.statusText} (${response.status})`);
-    }
+    await assertProviderOk(response);
 
     const resJson = await response.json();
     const textOutput = resJson.choices?.[0]?.message?.content;
@@ -123,7 +125,7 @@ Return the output matching the requested JSON structure strictly. Do not include
       throw new Error('Empty output from Groq API');
     }
 
-    const parsedData = JSON.parse(textOutput);
+    const parsedData = parseModelJson(textOutput);
 
     // Sanitize outputs
     const verifiedRelated: any[] = [];
