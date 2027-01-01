@@ -1,3 +1,4 @@
+import { openAlexUrl } from '../enrichment/openAlexUrl';
 import { arxivIdFromDoi, bareDoi } from '../utils/doi';
 
 /** What each registry did: gave a record, does not list the DOI, or could not answer. */
@@ -36,7 +37,7 @@ export interface PaperStatus {
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- registry responses are untyped JSON, checked field by field */
 
-export const REGISTRY_HEADERS = { 'User-Agent': 'ArchyveResearchAgent/2.0 (mailto:hello@archyve.app)' };
+export const REGISTRY_HEADERS = { 'User-Agent': 'ArchyveResearchAgent/2.0 (mailto:archyveai@gmail.com)' };
 const BATCH = 50;
 const MAX_SINGLE_LOOKUPS = 15;
 
@@ -183,7 +184,7 @@ export async function fetchStatuses(dois: string[], cache: RequestInit = {}): Pr
   const openalex = async () => {
     const askAlone = async (doi: string) => {
       try {
-        const response = await registryFetch(`https://api.openalex.org/works/https://doi.org/${encodeURIComponent(doi)}`, cache);
+        const response = await registryFetch(openAlexUrl(`https://api.openalex.org/works/https://doi.org/${encodeURIComponent(doi)}`), cache);
         if (!response.ok && response.status !== 404) return;
         const work = response.ok ? await response.json() : null;
         readOpenAlex(doi, isWorkFor(doi)(work) ? work : null, servedAt(response));
@@ -197,7 +198,7 @@ export async function fetchStatuses(dois: string[], cache: RequestInit = {}): Pr
       const filter = usable.map(encodeURIComponent).join('|');
       if (!filter) continue;
       try {
-        const response = await registryFetch(`https://api.openalex.org/works?per-page=100&select=doi,title,is_retracted,ids,locations,authorships&filter=doi:${filter}`, cache);
+        const response = await registryFetch(openAlexUrl(`https://api.openalex.org/works?per-page=100&select=doi,title,is_retracted,ids,locations,authorships&filter=doi:${filter}`), cache);
         if (!response.ok) continue;
         const at = servedAt(response);
         const works = (await response.json()).results as any[];
