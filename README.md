@@ -35,8 +35,8 @@
 </p>
 
 <p align="center">
-  <strong>Evaluate any academic paper in under 30 seconds with verified bibliographic provenance.</strong><br/>
-  <strong>Publisher Web Scraping · Crossref & OpenAlex Sync · BYOK AI Dossier Engine</strong>
+  <strong>Evaluate any academic paper in under 5 seconds with verified bibliographic provenance.</strong><br/>
+  <strong>Retracted information · Crossref & OpenAlex Sync · BYOK · Related code sources</strong>
 </p>
 
 ---
@@ -45,11 +45,13 @@ Archyve is an intelligent academic research assistant that transforms complex ac
 
 Researchers spend 15 to 30 minutes per paper switching browser tabs, searching metadata registries, and cross-referencing citations just to answer one question: *“Is this paper worth a deep read?”*
 
-Archyve answers that question instantly by scraping paper metadata from publishers, validating facts against global registries, locating legal open-access PDFs, and extracting structured intelligence with your preferred LLM.
+Archyve provides with no time for the stored dossiers, supports global registries, real-time AI assisted chatbot, locating legal open-access PDFs, and extracting structured intelligence with your preferred LLM.
+
+Archyve now also supports retracted/corrected notices, sentence checks and claims.
 
 | | |
 |---|---|
-| 📑 **Publisher Adapters** | Automatic metadata & abstract extraction from IEEE Xplore, PubMed / PMC (NCBI), ScienceDirect / Elsevier, Springer Nature, JSTOR, and arXiv. |
+| 📑 **Publisher Adapters** | Automatic metadata & abstract extraction from IEEE Xplore, PubMed / PMC (NCBI), ScienceDirect / Elsevier, Springer Nature, JSTOR, arXiv and more. |
 | 🛡️ **Provenance & Verification** | Cross-validates publisher scraped metadata with official registries (Crossref, OpenAlex) to prevent AI hallucinations on paper facts. |
 | ⚡ **AI Research Dossiers** | Generates structured breakdowns: executive summary, "Should I Read" decision matrix, core claims, methodology, limitations, and key findings. |
 | 🔓 **Legal Open-Access PDFs** | Integrates Unpaywall and OpenAlex to locate legal open-access full-text PDFs and author preprints automatically. |
@@ -210,5 +212,5 @@ Open [http://localhost:3000](http://localhost:3000) in your browser.
 ---
 
 <p align="center">
-  <strong>Archyve — Research intelligence for the next generation of discovery.</strong>
+  <strong>Archyve: Research intelligence for the next generation of discovery.</strong>
 </p>
