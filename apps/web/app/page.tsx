@@ -217,10 +217,10 @@ export default function Home() {
             />
           </div>
           <h1 className="text-4xl sm:text-5xl font-serif font-medium tracking-tight sm:tracking-[-0.035em] text-foreground leading-[1.12]">
-            Research intelligence layer.
+            Read the right papers.
           </h1>
           <p className="text-sm font-sans text-muted-foreground max-w-md mx-auto leading-relaxed">
-            Reading saved papers is free without an account. Sign in to add a new one.
+            Paste a link. Get the key points, the sentences that back them up, and a free copy when there is one.
           </p>
         </div>
 
@@ -322,11 +322,11 @@ export default function Home() {
             <div className="flex items-center gap-1.5 text-brand-primary">
               <BookOpen className="w-3.5 h-3.5" />
               <h3 className="text-xs font-mono uppercase tracking-wider font-semibold">
-                Paper links
+                Worth your time?
               </h3>
             </div>
             <p className="text-xs text-muted-foreground leading-relaxed">
-              Reads links from IEEE Xplore, ScienceDirect, Springer, JSTOR, PubMed and arXiv, and any DOI.
+              Get the summary, key points and difficulty in seconds, before you open a 20-page PDF.
             </p>
           </div>
 
@@ -334,11 +334,11 @@ export default function Home() {
             <div className="flex items-center gap-1.5 text-brand-primary">
               <ShieldCheck className="w-3.5 h-3.5" />
               <h3 className="text-xs font-mono uppercase tracking-wider font-semibold">
-                Checked records
+                Says who?
               </h3>
             </div>
             <p className="text-xs text-muted-foreground leading-relaxed">
-              Compares each record with Crossref and OpenAlex, and finds legal free copies.
+              Key points come with the abstract’s own sentence, so you can check them at a glance.
             </p>
           </div>
 
@@ -346,11 +346,11 @@ export default function Home() {
             <div className="flex items-center gap-1.5 text-brand-primary">
               <Cpu className="w-3.5 h-3.5" />
               <h3 className="text-xs font-mono uppercase tracking-wider font-semibold">
-                AI summary
+                Behind a paywall?
               </h3>
             </div>
             <p className="text-xs text-muted-foreground leading-relaxed">
-              Summarises the abstract and shows the sentence behind each point.
+              When a legal free copy exists, Archyve takes you straight to it.
             </p>
           </div>
         </div>
