@@ -10,7 +10,9 @@ function sign(paper: NormalizedPaper): Buffer | null {
   const secret = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!secret) return null;
   // Parsing puts the fields in a fixed order and drops any others.
-  const text = JSON.stringify(NormalizedPaperSchema.parse(paper));
+  const parsed = NormalizedPaperSchema.safeParse(paper);
+  if (!parsed.success) return null;
+  const text = JSON.stringify(parsed.data);
   return createHmac('sha256', createHmac('sha256', secret).update('archyve-checked-paper').digest()).update(text).digest();
 }
 

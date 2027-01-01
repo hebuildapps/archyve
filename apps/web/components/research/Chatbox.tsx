@@ -341,8 +341,9 @@ export function Chatbox({
     const file = e.target.files?.[0];
     if (!file) return;
 
-    if (file.size > 5 * 1024 * 1024) {
-      alert('File size exceeds 5MB limit. Please upload a smaller image.');
+    // The image travels inside the question as text, which adds a third, and the host accepts 4.5 MB.
+    if (file.size > 3 * 1024 * 1024) {
+      alert('This image is larger than 3 MB. Please choose a smaller one.');
       if (fileInputRef.current) fileInputRef.current.value = '';
       return;
     }
@@ -954,7 +955,7 @@ export function Chatbox({
                     }`}
                     title={
                       currentModel.supportsMedia
-                        ? 'Attach file (PNG, JPG ≤5MB)'
+                        ? 'Attach file (PNG, JPG ≤3MB)'
                         : `${currentModel.name} is text-only (Image upload disabled)`
                     }
                   >

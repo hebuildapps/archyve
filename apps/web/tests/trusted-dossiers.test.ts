@@ -21,12 +21,13 @@ const answer = {
 test('only a paper record this site signed is saved for other readers', async (t) => {
   for (const level of ['log', 'warn', 'error'] as const) t.mock.method(console, level, () => {});
   let saved: { abstract?: string }[] = [];
+  let stored: object[] = [];
   t.mock.method(globalThis, 'fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input instanceof Request ? input.url : input);
     if (url.includes('/auth/v1/user')) return Response.json({ id: 'user', aud: 'authenticated' });
     if (url.startsWith('http://db.test')) {
       if (init?.method === 'POST' && /rest\/v1\/papers/.test(url)) saved.push(JSON.parse(String(init.body)));
-      return Response.json(init?.method === 'POST' || init?.method === 'PATCH' ? { id: 'row' } : []);
+      return Response.json(init?.method === 'POST' || init?.method === 'PATCH' ? { id: 'row' } : /rest\/v1\/papers/.test(url) && stored.length ? stored[0] : []);
     }
     if (url.includes('api.crossref.org/works/10.1234')) {
       return Response.json({ message: { DOI: paper.doi, title: [paper.title], author: [{ given: 'Ada', family: 'Lovelace' }], issued: { 'date-parts': [[2024]] } } });
@@ -53,6 +54,17 @@ test('only a paper record this site signed is saved for other readers', async (t
     assert.equal((await generate(attempt)).status, 'completed', 'the reader still gets an answer');
     assert.equal(saved.length, 0, 'a changed or unsigned record is never saved');
   }
+
+  stored = [{
+    ...paper, publication_year: 2024, publisher_id: paper.publisherId, confidence_score: 0.95,
+    research_results: {
+      summary: answer.summary, key_contributions: answer.keyContributions, read_recommendation: answer.readRecommendation, open_access: { available: false },
+      research_context: '', related_concepts: [], related_papers: [], implementations: [], sources: [],
+    },
+  }];
+  assert.equal((await generate(JSON.parse(JSON.stringify(signed)))).data.persistenceStatus, 'success');
+  assert.equal(saved.length, 0, 'an assessment that is already saved is not replaced');
+  assert.doesNotThrow(() => signPaper({ ...paper, authors: [null] } as never), 'an odd field from a publisher does not end the lookup');
 });
 
 test('an image is stored only for a signed-in reader', async () => {
