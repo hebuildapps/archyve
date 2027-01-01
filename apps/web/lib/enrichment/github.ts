@@ -27,6 +27,7 @@ async function searchByIdentifier(identifier: string, title: string): Promise<Im
   const query = encodeURIComponent(`"${identifier.replace(/["\\]/g, '')}" in:readme`);
   const response = await fetch(`https://api.github.com/search/repositories?q=${query}&sort=stars&per_page=10`, {
     ...ENRICHMENT_CACHE,
+    signal: AbortSignal.timeout(8_000),
     headers: { 'User-Agent': 'ArchyveResearchAgent/2.0 (mailto:hello@archyve.app)' },
   });
   if (!response.ok) {
