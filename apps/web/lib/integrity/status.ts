@@ -123,8 +123,11 @@ export async function fetchStatuses(dois: string[], cache: RequestInit = {}): Pr
     const registered = wanted.filter((doi) => !arxivIdFromDoi(doi));
     for (const doi of wanted) if (arxivIdFromDoi(doi)) statuses.get(doi)!.crossref = 'not_listed';
     // A comma separates filters, so those DOIs are asked for one at a time.
-    const single = registered.filter((doi) => doi.includes(','));
-    for (const batch of chunks(registered.filter((doi) => !doi.includes(',')))) {
+    // One paper is also asked for directly: registries allow far more of those than searches, and the
+    // dossier has usually just fetched and cached the same address.
+    const alone = registered.length === 1;
+    const single = registered.filter((doi) => alone || doi.includes(','));
+    for (const batch of chunks(alone ? [] : registered.filter((doi) => !doi.includes(',')))) {
       const filter = batch.map((doi) => `doi:${encodeURIComponent(doi)}`).join(',');
       try {
         const response = await registryFetch(`https://api.crossref.org/works?rows=${BATCH}&select=DOI,title,author,type,updated-by&filter=${filter}`, cache);
@@ -146,7 +149,42 @@ export async function fetchStatuses(dois: string[], cache: RequestInit = {}): Pr
     }
   };
 
+  const readOpenAlex = (doi: string, work: any, at: string) => {
+    const status = statuses.get(doi)!;
+    status.openalex = work ? 'checked' : 'not_listed';
+    status.checkedAt = older(status.checkedAt, at);
+    if (!work) return;
+    status.title ??= work.title ?? null;
+    if (status.authors.length === 0) {
+      status.authors = (work.authorships ?? []).map((entry: any) => entry.author?.display_name?.split(' ').at(-1)).filter(Boolean);
+    }
+    status.published = readPublished(work, doi);
+    // A preprint can be filed under its journal DOI. Then the retraction is of the published version,
+    // and is shown beside that version when OpenAlex names one.
+    if (work.is_retracted !== true || (bareDoi(work.doi) !== doi && status.published)) return;
+    const known = status.notices.find(({ kind }) => kind === 'retraction');
+    if (known) known.sources.push('OpenAlex');
+    else status.notices.push({ kind: 'retraction', doi: null, date: null, sources: ['OpenAlex'] });
+  };
+  const isWorkFor = (doi: string) => {
+    const arxivId = arxivIdFromDoi(doi);
+    return (item: any) => bareDoi(item?.doi) === doi ||
+      Boolean(arxivId && String(item?.ids?.arxiv ?? '').toLowerCase().endsWith(`/${arxivId}`));
+  };
+
   const openalex = async () => {
+    if (wanted.length === 1) {
+      const [doi] = wanted;
+      try {
+        const response = await registryFetch(`https://api.openalex.org/works/https://doi.org/${encodeURIComponent(doi)}`, cache);
+        if (!response.ok && response.status !== 404) return;
+        const work = response.ok ? await response.json() : null;
+        readOpenAlex(doi, isWorkFor(doi)(work) ? work : null, servedAt(response));
+      } catch (error) {
+        console.warn('OpenAlex status lookup failed:', error instanceof Error ? error.name : 'unknown');
+      }
+      return;
+    }
     for (const batch of chunks(wanted)) {
       const usable = batch.filter((doi) => !/[|,]/.test(doi));
       const filter = usable.map(encodeURIComponent).join('|');
@@ -156,26 +194,7 @@ export async function fetchStatuses(dois: string[], cache: RequestInit = {}): Pr
         if (!response.ok) continue;
         const at = servedAt(response);
         const works = (await response.json()).results as any[];
-        for (const doi of usable) {
-          const status = statuses.get(doi)!;
-          const arxivId = arxivIdFromDoi(doi);
-          // A preprint can be filed under its journal DOI, so arXiv papers are matched by arXiv ID.
-          const work = works.find((item) => bareDoi(item.doi) === doi ||
-            (arxivId && String(item.ids?.arxiv ?? '').toLowerCase().endsWith(`/${arxivId}`)));
-          status.openalex = work ? 'checked' : 'not_listed';
-          status.checkedAt = older(status.checkedAt, at);
-          if (!work) continue;
-          status.title ??= work.title ?? null;
-          if (status.authors.length === 0) {
-            status.authors = (work.authorships ?? []).map((entry: any) => entry.author?.display_name?.split(' ').at(-1)).filter(Boolean);
-          }
-          status.published = readPublished(work, doi);
-          if (work.is_retracted === true && work.doi && bareDoi(work.doi) === doi) {
-            const known = status.notices.find(({ kind }) => kind === 'retraction');
-            if (known) known.sources.push('OpenAlex');
-            else status.notices.push({ kind: 'retraction', doi: null, date: null, sources: ['OpenAlex'] });
-          }
-        }
+        for (const doi of usable) readOpenAlex(doi, works.find(isWorkFor(doi)), at);
       } catch (error) {
         console.warn('OpenAlex status batch failed:', error instanceof Error ? error.name : 'unknown');
       }
