@@ -44,6 +44,7 @@ export async function generateResearchDossier(
 
   // 1. Research retrieval (scholarly papers & code implementations)
   console.log('>> [Pipeline] Running external retrieval for related literature and code...');
+  let codeUnchecked = false;
   const [relatedPapers, implementations] = await Promise.all([
     fetchRelatedPapers(paper.title, paper.doi, paper.authors).catch((err) => {
       console.error('Related papers retrieval failed:', err);
@@ -51,6 +52,7 @@ export async function generateResearchDossier(
     }),
     findImplementations(paper).catch((err) => {
       console.error('GitHub implementations retrieval failed:', err);
+      codeUnchecked = true;
       return [];
     }),
   ]);
@@ -69,7 +71,7 @@ export async function generateResearchDossier(
     // The links were found and checked before the model ran, so it does not choose among them.
     const grounded = groundResult({ ...result, implementations }, paper);
     if (!grounded) throw new ProviderError('invalid_output');
-    return { status: 'generated', result: grounded };
+    return { status: 'generated', result: codeUnchecked ? { ...grounded, codeUnchecked } : grounded };
   } catch (error) {
     const failure = toProviderError(error);
     return { status: 'metadata_only', reason: failure.reason, message: describeProviderError(failure) };

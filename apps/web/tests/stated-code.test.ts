@@ -81,3 +81,37 @@ test('code that the authors built on is not called theirs', () => {
   const html = p('Our implementation is based on the open-sourced PyTorch implementation in <a href="https://github.com/csrhddlam/axial-deeplab">https://github.com/csrhddlam/axial-deeplab</a>.');
   assert.deepEqual(findStatedCode(parseArxivHtml(html, 'x')), []);
 });
+
+test('a code search that fails is not saved as "no code", and the next visit searches again', async (t) => {
+  for (const level of ['log', 'warn', 'error'] as const) t.mock.method(console, level, () => {});
+  Object.assign(process.env, { NEXT_PUBLIC_SUPABASE_URL: 'http://db.test', SUPABASE_SERVICE_ROLE_KEY: 'server-secret', GITHUB_TOKEN: 'token' });
+  const found = { full_name: 'deepmind/alphafold', html_url: 'https://github.com/deepmind/alphafold', stargazers_count: 9 };
+  const row = {
+    title: 'Highly accurate protein structure prediction with AlphaFold', authors: ['A'], doi: '10.1038/s41586-021-03819-2', publisher: 'Nature',
+    url: 'https://www.nature.com/articles/s41586-021-03819-2', abstract: 'We give a method.', confidence_score: 0.95,
+    research_results: {
+      id: 'r', summary: 'The paper gives a method.', key_contributions: ['A method.'], open_access: { available: false }, research_context: '', related_concepts: [], related_papers: [], sources: [],
+      read_recommendation: { score: 3, explanation: '', relevanceTopics: [], difficulty: 'intermediate', estimatedReadingTime: '20 min' }, implementations: [{ unchecked: true }] as object[],
+    },
+  };
+  let limited = true;
+  const sent: string[] = [];
+  t.mock.method(globalThis, 'fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input instanceof Request ? input.url : input);
+    if (url.includes('api.github.com')) {
+      sent.push(new Headers(init?.headers).get('authorization') ?? '');
+      return limited ? new Response(null, { status: 403 }) : Response.json({ items: [found] });
+    }
+    if (init?.method === 'PATCH') { row.research_results.implementations = JSON.parse(String(init.body)).implementations; return Response.json([]); }
+    return Response.json(row);
+  });
+  await assert.rejects(findImplementations(row));
+  const { getStoredPaper } = await import('../lib/db/supabase');
+  assert.deepEqual((await getStoredPaper(row.url))!.result!.implementations, []);
+  assert.deepEqual(row.research_results.implementations, [{ unchecked: true }], 'the mark stays while GitHub does not answer');
+  limited = false;
+  assert.equal((await getStoredPaper(row.url))!.result!.implementations[0].name, 'deepmind/alphafold');
+  assert.equal((await getStoredPaper(row.url))!.result!.implementations.length, 1);
+  assert.equal(sent.length, 3, 'a saved link is not searched for again');
+  assert.ok(sent.every((value) => value === 'Bearer token'));
+});
