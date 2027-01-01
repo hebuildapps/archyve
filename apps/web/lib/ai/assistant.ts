@@ -129,7 +129,7 @@ export function buildAssistantSystemPrompt(dossier?: DossierContextData): string
     if (result.readRecommendation) {
       const rec = result.readRecommendation;
       sections.push('## "Should I Read This Paper?" Recommendation');
-      if (rec.score !== undefined) sections.push(`- **Recommendation Score:** ${rec.score}/10`);
+      if (rec.score !== undefined) sections.push(`- **Recommendation Score:** ${rec.score}/5`);
       if (rec.difficulty) sections.push(`- **Reading Difficulty:** ${rec.difficulty}`);
       if (rec.estimatedReadingTime) sections.push(`- **Estimated Reading Time:** ${rec.estimatedReadingTime}`);
       if (rec.explanation) sections.push(`- **Editorial Analysis:** ${rec.explanation}`);
