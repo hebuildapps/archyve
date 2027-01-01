@@ -1,7 +1,6 @@
 import { createHash } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { isWithinRateLimit } from '@/lib/cache/redis';
-import { ENRICHMENT_CACHE } from '@/lib/enrichment/fetchCache';
 import { fetchLatestArxivVersion, fetchStatuses } from '@/lib/integrity/status';
 import { arxivIdFromDoi, bareDoi } from '@/lib/utils/doi';
 
@@ -20,7 +19,8 @@ export async function GET(req: NextRequest) {
 
   const arxivId = arxivIdFromDoi(doi);
   const [statuses, latestVersion] = await Promise.all([
-    fetchStatuses([doi], ENRICHMENT_CACHE),
+    // A kept answer would be served once more after it expires, which can hide a new retraction.
+    fetchStatuses([doi], { cache: 'no-store' }),
     arxivId ? fetchLatestArxivVersion(arxivId) : null,
   ]);
   const status = statuses.get(doi)!;

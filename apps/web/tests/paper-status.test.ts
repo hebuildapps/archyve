@@ -32,7 +32,7 @@ test('a notice reported twice is shown once, with everyone who reported it', asy
     [{ doi: `https://doi.org/${stap}`, title: 'STAP', is_retracted: true }]);
   const status = (await fetchStatuses([stap.toUpperCase()])).get(stap)!;
   assert.equal(status.notices.length, 1);
-  assert.equal(describeNotice(status.notices[0]), 'Retracted, 2 July 2014. Reported by the publisher, Retraction Watch and OpenAlex.');
+  assert.equal(describeNotice(status.notices[0]), 'Retracted, 2 July 2014. Reported by the publisher and Retraction Watch.');
 });
 
 test('corrections and concerns are kept apart, and unknown updates are ignored', async (t) => {
@@ -107,4 +107,37 @@ test('the latest arXiv version is only used for the same paper', async (t) => {
 test('partial dates are not padded with an invented day', () => {
   assert.equal(formatDate('2014'), '2014');
   assert.equal(formatDate('2014-07'), 'July 2014');
+});
+
+test('a published preprint is found under its journal record, alone and in a list', async (t) => {
+  const preprint = '10.1101/2020.03.22.002386';
+  const work = {
+    doi: 'https://doi.org/10.1038/s41586-020-2286-9', title: 'A map', is_retracted: false,
+    locations: [
+      { version: 'publishedVersion', landing_page_url: 'https://doi.org/10.1038/s41586-020-2286-9', source: { type: 'journal', display_name: 'Nature' } },
+      { version: 'submittedVersion', landing_page_url: `https://doi.org/${preprint}`, source: { type: 'repository', display_name: 'bioRxiv' } },
+    ],
+  };
+  t.mock.method(globalThis, 'fetch', async (input: string) => {
+    if (input.startsWith('https://api.crossref.org')) {
+      const record = { DOI: preprint, title: ['A map'], type: 'posted-content' };
+      return json({ message: /\/works\/./.test(input) ? record : { items: [record] } });
+    }
+    return input.includes('/works/https://') ? json(work) : json({ results: [] });
+  });
+  for (const list of [[preprint], [preprint, stap]]) {
+    const status = (await fetchStatuses(list)).get(preprint)!;
+    assert.deepEqual([status.openalex, status.published?.venue], ['checked', 'Nature']);
+  }
+});
+
+test('a retraction that a publisher linked to the wrong article is not shown beside the real one', async (t) => {
+  const update = (DOI: string, source: string, day: number) => ({ type: 'retraction', DOI, source, updated: { 'date-parts': [[2020, 6, day]] } });
+  registries(t, [{ DOI: stap, 'updated-by': [update('10.1000/comment', 'publisher', 1), update('10.1000/notice', 'retraction-watch', 5)] }], []);
+  assert.deepEqual((await fetchStatuses([stap])).get(stap)!.notices.map(({ doi }) => doi), ['10.1000/notice']);
+});
+
+test('OpenAlex alone is not said to have checked corrections', async (t) => {
+  registries(t, null, [{ doi: `https://doi.org/${stap}`, title: 'STAP', is_retracted: false }]);
+  assert.match(describeNoNotices((await fetchStatuses([stap])).get(stap)!), /^No retraction found in OpenAlex/);
 });

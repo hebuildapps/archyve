@@ -72,7 +72,11 @@ function readNotices(updates: unknown): Notice[] {
       if (!known.sources.includes(source)) known.sources.push(source);
     } else notices.set(key, { kind, doi, date, sources: [source] });
   }
-  return [...notices.values()];
+  // A publisher sometimes links its retraction to the wrong article, such as a comment on the paper.
+  // Retraction Watch is checked by people, so its entry is the one that is shown.
+  const all = [...notices.values()];
+  const checked = all.find(({ kind, sources }) => kind === 'retraction' && sources.includes('Retraction Watch'));
+  return checked ? all.filter((notice) => notice.kind !== 'retraction' || notice === checked) : all;
 }
 
 /** The journal or conference version of a preprint, if OpenAlex lists one on the same record. */
@@ -164,18 +168,20 @@ export async function fetchStatuses(dois: string[], cache: RequestInit = {}): Pr
     // and is shown beside that version when OpenAlex names one.
     if (work.is_retracted !== true || (bareDoi(work.doi) !== doi && status.published)) return;
     const known = status.notices.find(({ kind }) => kind === 'retraction');
-    if (known) known.sources.push('OpenAlex');
+    // OpenAlex takes its retractions from Retraction Watch, so it is not a second witness beside it.
+    if (known) { if (!known.sources.includes('Retraction Watch')) known.sources.push('OpenAlex'); }
     else status.notices.push({ kind: 'retraction', doi: null, date: null, sources: ['OpenAlex'] });
   };
   const isWorkFor = (doi: string) => {
     const arxivId = arxivIdFromDoi(doi);
     return (item: any) => bareDoi(item?.doi) === doi ||
+      // A published preprint is filed under its journal DOI, with the preprint as one of its locations.
+      (Array.isArray(item?.locations) ? item.locations : []).some((location: any) => bareDoi(location?.landing_page_url) === doi) ||
       Boolean(arxivId && String(item?.ids?.arxiv ?? '').toLowerCase().endsWith(`/${arxivId}`));
   };
 
   const openalex = async () => {
-    if (wanted.length === 1) {
-      const [doi] = wanted;
+    const askAlone = async (doi: string) => {
       try {
         const response = await registryFetch(`https://api.openalex.org/works/https://doi.org/${encodeURIComponent(doi)}`, cache);
         if (!response.ok && response.status !== 404) return;
@@ -184,8 +190,8 @@ export async function fetchStatuses(dois: string[], cache: RequestInit = {}): Pr
       } catch (error) {
         console.warn('OpenAlex status lookup failed:', error instanceof Error ? error.name : 'unknown');
       }
-      return;
-    }
+    };
+    if (wanted.length === 1) return askAlone(wanted[0]);
     for (const batch of chunks(wanted)) {
       const usable = batch.filter((doi) => !/[|,]/.test(doi));
       const filter = usable.map(encodeURIComponent).join('|');
@@ -200,6 +206,9 @@ export async function fetchStatuses(dois: string[], cache: RequestInit = {}): Pr
         console.warn('OpenAlex status batch failed:', error instanceof Error ? error.name : 'unknown');
       }
     }
+    // The list search looks only at a record's main DOI, so it misses preprints that were published since.
+    const unfound = wanted.filter((doi) => statuses.get(doi)!.isPreprint && statuses.get(doi)!.openalex === 'not_listed');
+    for (const doi of unfound.slice(0, MAX_SINGLE_LOOKUPS)) await askAlone(doi);
   };
 
   // Crossref first: its notices carry a date and a link, and OpenAlex only confirms them.
