@@ -12,6 +12,7 @@ export async function scrapeWithBrightData(url: string) {
         `https://api.brightdata.com/dca/trigger_immediate?collector=${collector}`,
         {
             method: "POST",
+            signal: AbortSignal.timeout(30_000),
             headers: {
                 Authorization: `Bearer ${token}`,
                 "Content-Type": "application/json",
