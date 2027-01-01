@@ -17,7 +17,7 @@ function isSupportedUrl(url?: string): boolean {
   if (!url) return false;
   try {
     const parsed = new URL(url);
-    return SUPPORTED_DOMAINS.some(domain => parsed.hostname.includes(domain));
+    return SUPPORTED_DOMAINS.some(domain => parsed.hostname === domain || parsed.hostname.endsWith('.' + domain));
   } catch {
     return false;
   }
