@@ -12,7 +12,7 @@ export interface OpenAccessResult {
 export async function checkUnpaywallOpenAccess(doi: string): Promise<OpenAccessResult> {
   const cleanDoi = doi.trim();
   // Unpaywall requires an email parameter for rate limits
-  const email = 'hello@archyve.app';
+  const email = 'archyveai@gmail.com';
   const url = `https://api.unpaywall.org/v2/${encodeURIComponent(cleanDoi)}?email=${encodeURIComponent(email)}`;
 
   try {

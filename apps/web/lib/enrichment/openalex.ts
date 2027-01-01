@@ -1,6 +1,7 @@
 import { NormalizedPaper } from '@archyve/shared';
 import { arxivIdFromDoi, bareDoi } from '../utils/doi';
 import { ENRICHMENT_CACHE, RegistryMiss } from './fetchCache';
+import { openAlexUrl } from './openAlexUrl';
 
 // Reject sparse, conflicting or excessive indexes instead of filling gaps with guesses.
 export function restoreAbstract(index: unknown): string | undefined {
@@ -43,11 +44,11 @@ export async function fetchOpenAlexMetadata(doi: string, onMiss?: (reason: Regis
   const url = `https://api.openalex.org/works/https://doi.org/${encodeURIComponent(cleanDoi)}`;
 
   try {
-    const response = await fetch(url, {
+    const response = await fetch(openAlexUrl(url), {
       ...ENRICHMENT_CACHE,
       signal: AbortSignal.timeout(6500),
       headers: {
-        'User-Agent': 'ArchyveResearchAgent/2.0 (mailto:hello@archyve.app)',
+        'User-Agent': 'ArchyveResearchAgent/2.0 (mailto:archyveai@gmail.com)',
       },
     });
 
@@ -107,11 +108,11 @@ export async function findDoiByTitleAndAuthor(title: string, authors?: string[])
   const url = `https://api.openalex.org/works?filter=title.search:${query}&per_page=3`;
 
   try {
-    const response = await fetch(url, {
+    const response = await fetch(openAlexUrl(url), {
       ...ENRICHMENT_CACHE,
       signal: AbortSignal.timeout(6500),
       headers: {
-        'User-Agent': 'ArchyveResearchAgent/2.0 (mailto:hello@archyve.app)',
+        'User-Agent': 'ArchyveResearchAgent/2.0 (mailto:archyveai@gmail.com)',
       },
     });
 

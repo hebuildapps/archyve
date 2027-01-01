@@ -1,3 +1,4 @@
+import { isWithinRateLimit } from '@/lib/cache/redis';
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { NormalizedPaperSchema, Source } from '@archyve/shared';
@@ -12,6 +13,8 @@ import { validateAndMergeMetadata } from '@/lib/enrichment/validation';
 import { generateResearchDossier } from '@/lib/ai/pipeline';
 
 export const dynamic = 'force-dynamic';
+
+const ASSESSMENTS_PER_HOUR = 60;
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
 const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '';
@@ -48,6 +51,11 @@ export async function POST(req: NextRequest) {
       );
     }
     
+    if (!(await isWithinRateLimit(`generate:${user.id}`, ASSESSMENTS_PER_HOUR, 3600))) {
+      trackOutcome(req, 'generate', 'unknown').update('error', { reason: 'rate_limited' });
+      return NextResponse.json({ error: 'You have reached the limit of 60 assessments an hour. Please try again later.' }, { status: 429 });
+    }
+
     // 2. An AI key is optional for viewing verified metadata.
     const apiKey = req.headers.get('x-gemini-key') || req.headers.get('x-groq-key') || req.headers.get('x-ai-key');
     const provider = req.headers.get('x-ai-provider') || 'gemini';

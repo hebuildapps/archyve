@@ -57,7 +57,7 @@ export async function fetchRelatedPapers(
   doi?: string | null,
   authors?: string[]
 ): Promise<RelatedPaperResult[]> {
-  const headers = { 'User-Agent': 'ArchyveResearchAgent/2.0 (mailto:hello@archyve.app)' };
+  const headers = { 'User-Agent': 'ArchyveResearchAgent/2.0 (mailto:archyveai@gmail.com)' };
   let candidateWorks: { item: any; source: 'related_works' | 'search_fallback' }[] = [];
 
   // Try fetching via OpenAlex related_works IDs (explicit scholarly citation relationships)
