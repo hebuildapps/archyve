@@ -30,7 +30,7 @@ const geminiResponseSchema = {
         },
         explanation: {
           type: "STRING",
-          description: "A short, persuasive argument for why or why not a researcher should invest time reading this paper."
+          description: "Who would benefit from reading this paper and why, based only on the abstract. Do not mention fame, influence or later work."
         },
         relevanceTopics: {
           type: "ARRAY",
@@ -51,7 +51,7 @@ const geminiResponseSchema = {
     },
     researchContext: {
       type: "STRING",
-      description: "Explains where this paper fits into its broader scientific domain and literature."
+      description: "The problem or gap that the abstract itself names, and the field it belongs to. Use only the abstract and the related papers given to you. Empty string if the abstract does not say."
     },
     relatedConcepts: {
       type: "ARRAY",
@@ -154,7 +154,7 @@ ${implementationsContext}
 ---
 CRITICAL PROVENANCE AND CLAIM SAFETY RULES:
 1. Do NOT present AI inference or synthesis as direct statements from the authors. Use qualifying language when interpreting (e.g., "The abstract indicates...", "Based on the text, the authors propose...").
-2. Do NOT invent or guess any facts, publication years, DOIs, authors, or quantitative results (e.g., specific measurement metrics or decibels) that are not directly supported by the target paper metadata and abstract.
+2. Do NOT invent or guess any facts, publication years, DOIs, authors, or quantitative results (e.g., specific measurement metrics or decibels) that are not directly supported by the target paper metadata and abstract. Do NOT add anything you remember about this paper, its authors or its field, even if you are sure of it.
 3. For 'relatedPapers' in the JSON schema, you MUST only use papers listed under 'VERIFIED RELATED LITERATURE' above. For each, preserve their title/authors exactly, and describe their relationship to our main paper. Do not invent any new papers or URLs. If 'NO RELATED PAPERS FOUND' is indicated, you MUST return an empty array [].
 4. For 'implementations' in the JSON schema, you MUST only use repositories listed under 'VERIFIED CODE IMPLEMENTATIONS/REPOSITORIES' above. Do not invent any new repositories or URLs. If 'NO CODE IMPLEMENTATIONS FOUND' is indicated, you MUST return an empty array [].
 5. For 'readRecommendation.score', critically evaluate the paper on a 1.0 to 5.0 scale (e.g., 2.5, 3.4, 4.1, 4.8) based on methodological rigor, novelty, sample size, and practical utility. Do NOT default to any fixed score.

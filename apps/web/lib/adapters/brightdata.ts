@@ -1,4 +1,8 @@
 import { NormalizedPaper } from '@archyve/shared';
+import { isWithinRateLimit } from '../cache/redis';
+
+/** Each of these lookups is paid for. The cap is for the whole site. */
+const PAID_LOOKUPS_PER_DAY = 200;
 
 export async function scrapeWithBrightData(url: string) {
     const token = process.env.BRIGHT_DATA_API_TOKEN;
@@ -7,11 +11,15 @@ export async function scrapeWithBrightData(url: string) {
     if (!token || !collector) {
         throw new Error("Bright Data credentials are not configured");
     }
+    if (!(await isWithinRateLimit('paid-lookup', PAID_LOOKUPS_PER_DAY, 86_400))) {
+        throw new Error("The daily limit for paid lookups is reached");
+    }
 
     const response = await fetch(
         `https://api.brightdata.com/dca/trigger_immediate?collector=${collector}`,
         {
             method: "POST",
+            signal: AbortSignal.timeout(30_000),
             headers: {
                 Authorization: `Bearer ${token}`,
                 "Content-Type": "application/json",

@@ -1,4 +1,5 @@
 import { DossierContextData } from '../aws/bedrock';
+import { isUploadedImage } from '../aws/s3';
 
 export interface BYOKModel {
   id: string;
@@ -101,6 +102,7 @@ export function buildAssistantSystemPrompt(dossier?: DossierContextData): string
     '3. When referencing external links, papers, or code repositories, format them as clean markdown links: `[Anchor Text](URL)`.',
     '4. When answering follow-up questions, maintain continuous sequence and cross-reference previous turns accurately.',
     '5. If the researcher attaches an image or highlights a specific quote from the paper, prioritize analyzing that exact excerpt.',
+    '6. You have only the notes below, not the full paper. When the answer is not in them, say so plainly. Never supply a result, number, dataset or method that they do not state, and say when you are using general knowledge instead.',
     '',
     '--- DOSSIER BACKGROUND DATA START ---',
   ];
@@ -127,7 +129,7 @@ export function buildAssistantSystemPrompt(dossier?: DossierContextData): string
     if (result.readRecommendation) {
       const rec = result.readRecommendation;
       sections.push('## "Should I Read This Paper?" Recommendation');
-      if (rec.score !== undefined) sections.push(`- **Recommendation Score:** ${rec.score}/10`);
+      if (rec.score !== undefined) sections.push(`- **Recommendation Score:** ${rec.score}/5`);
       if (rec.difficulty) sections.push(`- **Reading Difficulty:** ${rec.difficulty}`);
       if (rec.estimatedReadingTime) sections.push(`- **Estimated Reading Time:** ${rec.estimatedReadingTime}`);
       if (rec.explanation) sections.push(`- **Editorial Analysis:** ${rec.explanation}`);
@@ -180,11 +182,7 @@ export function buildAssistantSystemPrompt(dossier?: DossierContextData): string
     if (result.implementations && result.implementations.length > 0) {
       sections.push('## Open-Source Code Implementations');
       result.implementations.forEach((impl) => {
-        const repoLink = `[${impl.title}](${impl.repoUrl})`;
-        const stars = impl.stars !== undefined ? ` [★ ${impl.stars}]` : '';
-        const lang = impl.language ? ` (${impl.language})` : '';
-        const official = impl.isOfficial ? ' [Official]' : '';
-        sections.push(`- ${repoLink}${official}${stars}${lang}`);
+        sections.push(`- [${impl.name}](${impl.url})${impl.stars ? ` [★ ${impl.stars}]` : ''}`);
       });
       sections.push('');
     }
@@ -291,9 +289,9 @@ export async function formatGeminiContents(
               },
             });
           }
-        } else {
+        } else if (isUploadedImage(imgUrl)) {
           // Fetch hosted S3/R2 image and convert to base64
-          const res = await fetch(imgUrl);
+          const res = await fetch(imgUrl, { redirect: 'error', signal: AbortSignal.timeout(10_000) });
           if (res.ok) {
             const arrayBuffer = await res.arrayBuffer();
             const base64 = Buffer.from(arrayBuffer).toString('base64');

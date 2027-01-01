@@ -1,11 +1,10 @@
 {
   "manifest_version": 3,
   "name": "archyve",
-  "version": "3.0.1",
+  "version": "3.0.2",
   "description": "Instant academic research intelligence for your research work.",
   "permissions": [
     "activeTab",
-    "tabs",
     "storage",
     "contextMenus"
   ],

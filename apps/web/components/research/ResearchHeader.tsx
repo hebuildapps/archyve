@@ -1,5 +1,10 @@
-import React from 'react';
+'use client';
+
+import React, { useState } from 'react';
 import { BrandExternalArrow } from '@/components/ui/BrandExternalArrow';
+
+/** Author names shown before the rest are folded away. Some papers have more than a hundred. */
+const SHOWN_AUTHORS = 12;
 
 interface ResearchHeaderProps {
   title: string;
@@ -20,10 +25,12 @@ export function ResearchHeader({
   doi,
   url,
 }: ResearchHeaderProps) {
+  const [allAuthors, setAllAuthors] = useState(false);
+  const shown = allAuthors || authors.length <= SHOWN_AUTHORS + 3 ? authors : authors.slice(0, SHOWN_AUTHORS);
   return (
     <header className="border-b border-border/80 pb-8 mb-8">
-      <div className="flex items-start justify-between gap-4 mb-4">
-        <h1 className="text-3xl sm:text-4xl font-serif font-medium tracking-tight text-foreground leading-[1.2]">
+      <div className="flex flex-col-reverse items-start gap-3 sm:flex-row sm:justify-between sm:gap-4 mb-4">
+        <h1 className="min-w-0 break-words text-2xl sm:text-4xl font-serif font-medium tracking-tight text-foreground leading-[1.2]">
           {title}
         </h1>
         <a
@@ -38,12 +45,17 @@ export function ResearchHeader({
       </div>
 
       <div className="flex flex-wrap gap-x-2 gap-y-1 text-sm font-sans font-normal text-muted-foreground mb-4">
-        {authors.map((author, index) => (
+        {shown.map((author, index) => (
           <span key={index}>
             {author}
-            {index < authors.length - 1 ? ' ·' : ''}
+            {index < shown.length - 1 ? ' ·' : ''}
           </span>
         ))}
+        {shown.length < authors.length && (
+          <button type="button" onClick={() => setAllAuthors(true)} className="text-brand-primary underline underline-offset-2 cursor-pointer">
+            and {authors.length - shown.length} more
+          </button>
+        )}
       </div>
 
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-muted-foreground font-mono">

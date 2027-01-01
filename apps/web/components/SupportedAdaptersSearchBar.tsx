@@ -160,8 +160,7 @@ export function SupportedAdaptersSearchBar({
             key={`title-${currentAdapter.id}-${displayedIndex}`}
             text={currentAdapter.name}
             isTransitioning={isTransitioning}
-            className="font-semibold"
-            style={{ color: currentAdapter.bgColor }}
+            className="font-semibold text-foreground"
           />
         </div>
       </div>
@@ -183,7 +182,7 @@ export function SupportedAdaptersSearchBar({
 
           {/* Main Search Bar Box - Outline border is synced with the supporter color */}
           <div
-            className="relative z-10 rounded-xl bg-card dark:bg-[#121516] p-1 shadow-sm transition-colors duration-300"
+            className="relative z-10 rounded-xl bg-card dark:bg-[#121516] p-1 shadow-sm transition-colors duration-300 focus-within:ring-2 focus-within:ring-brand-primary"
             style={{
               border: `1.5px solid ${currentAdapter.bgColor}`,
             }}
@@ -192,6 +191,7 @@ export function SupportedAdaptersSearchBar({
               <div className="relative flex-1 flex items-center min-w-0 pl-2">
                 <input
                   type="text"
+                  aria-label="Paper link"
                   value={urlInput}
                   onChange={(e) => setUrlInput(e.target.value)}
                   className="w-full bg-transparent py-2 text-xs sm:text-sm font-mono text-foreground focus:outline-none z-20 relative"

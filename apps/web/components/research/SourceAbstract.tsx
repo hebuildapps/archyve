@@ -1,8 +1,9 @@
 import React from 'react';
+import { plainText } from '@/lib/ai/grounding';
 
 /** The publisher's own abstract, shown when there is no AI summary to read instead. */
 export function SourceAbstract({ abstract }: { abstract?: string | null }) {
-  const text = abstract?.replace(/<\/?[a-z][^>]*>/gi, ' ').replace(/\s+/g, ' ').trim();
+  const text = plainText(abstract);
   if (!text) return null;
   return (
     <section>

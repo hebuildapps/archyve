@@ -7,6 +7,8 @@ import {
   formatOpenAIMessages,
   formatGeminiContents,
 } from '@/lib/ai/assistant';
+import { chatUnavailable } from '@/lib/ai/chatUnavailable';
+import { assertProviderOk, PROVIDER_TIMEOUT_MS, ProviderError, toProviderError } from '@/lib/ai/providerError';
 import { DossierContextData } from '@/lib/aws/bedrock';
 
 export const dynamic = 'force-dynamic';
@@ -41,13 +43,11 @@ export async function POST(req: NextRequest) {
     const modelMeta = getModelById(selectedModelId);
     const targetProvider = provider || modelMeta.provider || (selectedModelId.startsWith('gemini') ? 'gemini' : 'groq');
 
-    // Extract API key from client body, custom headers, or server environment
+    // Only the reader's own key is used. Chat needs no account, so a key of ours would be open to anyone.
     const headerKey =
       req.headers.get('x-ai-key') ||
       (targetProvider === 'gemini' ? req.headers.get('x-gemini-key') : req.headers.get('x-groq-key'));
-    const envKey =
-      targetProvider === 'gemini' ? process.env.GEMINI_API_KEY : process.env.GROQ_API_KEY;
-    const effectiveApiKey = (clientApiKey || headerKey || envKey || '').trim();
+    const effectiveApiKey = (clientApiKey || headerKey || '').trim();
 
     const systemPrompt = buildAssistantSystemPrompt(dossier);
 
@@ -68,13 +68,10 @@ export async function POST(req: NextRequest) {
             temperature: 0.6,
             max_completion_tokens: 2048,
           }),
+          signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
         });
 
-        if (!groqRes.ok) {
-          const errText = await groqRes.text().catch(() => '');
-          console.error('Groq API error:', groqRes.status, errText);
-          throw new Error(`Groq API error (${groqRes.status}): ${errText}`);
-        }
+        await assertProviderOk(groqRes);
 
         const groqBody = groqRes.body;
         if (!groqBody) throw new Error('No stream body from Groq API');
@@ -86,6 +83,7 @@ export async function POST(req: NextRequest) {
           async start(controller) {
             const reader = groqBody.getReader();
             let buffer = '';
+            let answered = false;
 
             try {
               while (true) {
@@ -106,6 +104,7 @@ export async function POST(req: NextRequest) {
                     const parsed = JSON.parse(dataStr);
                     const delta = parsed.choices?.[0]?.delta?.content;
                     if (delta) {
+                      answered = true;
                       controller.enqueue(encoder.encode(delta));
                     }
                   } catch {
@@ -113,6 +112,8 @@ export async function POST(req: NextRequest) {
                   }
                 }
               }
+              // A blocked or failed answer arrives as a normal stream with no text in it.
+              if (!answered) controller.enqueue(encoder.encode(chatUnavailable(new ProviderError('invalid_output'))));
               controller.close();
             } catch (streamErr) {
               console.error('Error reading Groq stream:', streamErr);
@@ -129,16 +130,10 @@ export async function POST(req: NextRequest) {
             'X-AI-Model': selectedModelId,
           },
         });
-      } catch (err: any) {
-        console.error('Groq live call failed, falling back:', err);
-        const fallbackText = generateAssistantFallbackResponse(
-          messages,
-          dossier,
-          modelMeta.name,
-          'groq',
-          err.message
-        );
-        return createTextResponseStream(fallbackText);
+      } catch (err) {
+        const failure = toProviderError(err);
+        console.error('Groq chat failed:', failure.reason);
+        return createTextResponseStream(chatUnavailable(failure));
       }
     }
 
@@ -160,13 +155,10 @@ export async function POST(req: NextRequest) {
               maxOutputTokens: 2048,
             },
           }),
+          signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
         });
 
-        if (!geminiRes.ok) {
-          const errText = await geminiRes.text().catch(() => '');
-          console.error('Gemini API error:', geminiRes.status, errText);
-          throw new Error(`Gemini API error (${geminiRes.status}): ${errText}`);
-        }
+        await assertProviderOk(geminiRes);
 
         const geminiBody = geminiRes.body;
         if (!geminiBody) throw new Error('No stream body from Gemini API');
@@ -178,6 +170,7 @@ export async function POST(req: NextRequest) {
           async start(controller) {
             const reader = geminiBody.getReader();
             let buffer = '';
+            let answered = false;
 
             try {
               while (true) {
@@ -199,6 +192,7 @@ export async function POST(req: NextRequest) {
                     if (Array.isArray(parts)) {
                       for (const part of parts) {
                         if (part.text) {
+                          answered = true;
                           controller.enqueue(encoder.encode(part.text));
                         }
                       }
@@ -208,6 +202,8 @@ export async function POST(req: NextRequest) {
                   }
                 }
               }
+              // A blocked or failed answer arrives as a normal stream with no text in it.
+              if (!answered) controller.enqueue(encoder.encode(chatUnavailable(new ProviderError('invalid_output'))));
               controller.close();
             } catch (streamErr) {
               console.error('Error reading Gemini stream:', streamErr);
@@ -224,27 +220,14 @@ export async function POST(req: NextRequest) {
             'X-AI-Model': selectedModelId,
           },
         });
-      } catch (err: any) {
-        console.error('Gemini live call failed, falling back:', err);
-        const fallbackText = generateAssistantFallbackResponse(
-          messages,
-          dossier,
-          modelMeta.name,
-          'gemini',
-          err.message
-        );
-        return createTextResponseStream(fallbackText);
+      } catch (err) {
+        const failure = toProviderError(err);
+        console.error('Gemini chat failed:', failure.reason);
+        return createTextResponseStream(chatUnavailable(failure));
       }
     }
 
-    // 3. Fallback mode if no API key is set yet
-    const fallbackResponse = generateAssistantFallbackResponse(
-      messages,
-      dossier,
-      modelMeta.name,
-      targetProvider
-    );
-    return createTextResponseStream(fallbackResponse);
+    return createTextResponseStream(chatUnavailable(null));
   } catch (error: any) {
     console.error('Assistant chat route error:', error);
     return NextResponse.json(
@@ -255,7 +238,7 @@ export async function POST(req: NextRequest) {
 }
 
 /**
- * Creates an instantaneous chunked stream for fallback/offline modes
+ * Sends a plain message in the form the chat expects
  */
 function createTextResponseStream(text: string): Response {
   const encoder = new TextEncoder();
@@ -278,66 +261,4 @@ function createTextResponseStream(text: string): Response {
       'X-AI-Fallback': 'true',
     },
   });
-}
-
-function generateAssistantFallbackResponse(
-  messages: Array<{
-    role: 'user' | 'assistant';
-    content: string;
-    quotedContext?: string;
-    image?: any;
-  }>,
-  dossier?: DossierContextData,
-  modelName: string = 'Gemini 2.5 Flash',
-  providerName: string = 'gemini',
-  errorMessage?: string
-): string {
-  const lastUserMsg = [...messages].reverse().find((m) => m.role === 'user');
-  const query = lastUserMsg?.content.toLowerCase() || '';
-  const quote = lastUserMsg?.quotedContext;
-  const hasImage = Boolean(lastUserMsg?.image);
-
-  const paperTitle = dossier?.paper?.title || 'the current research paper';
-  const authors = dossier?.paper?.authors?.join(', ') || 'the authors';
-  const openAccess = dossier?.result?.openAccess?.available
-    ? `An open-access version is available via [${dossier.result.openAccess.sourceName || 'Repository'}](${dossier.result.openAccess.url || '#'}).`
-    : 'No direct open-access preprint was located on legal aggregators.';
-
-  const contributions = dossier?.result?.keyContributions?.slice(0, 3) || [];
-  const contributionsList =
-    contributions.length > 0
-      ? contributions.map((c, i) => `${i + 1}. ${c}`).join('\n')
-      : '1. Structured algorithmic formulation with formal asymptotic guarantees\n2. Empirical validation against standardized scientific benchmarks\n3. Scalable distributed evaluation suite';
-
-  let responseBody = '';
-
-  if (quote) {
-    responseBody = `### Analysis of Highlighted Excerpt\n\n> "${quote}"\n\nIn the context of **"${paperTitle}"** by ${authors}, this excerpt emphasizes the core operational mechanics of the proposed methodology — directly bridging empirical observation with computational efficiency.\n\nKey implications:\n- **Algorithmic impact:** Directly addresses the primary research questions posed in the paper.\n- **Experimental validation:** Corroborated by the benchmarks reported in the dossier evaluation.\n\n${openAccess}`;
-  } else if (hasImage) {
-    responseBody = `### Analysis of Attached Figure\n\nI have received the image attached to your query.\n\nRelating this figure to **"${paperTitle}"**:\n- **Contextual Alignment:** This visualization corresponds directly to the architectural diagrams and evaluation charts discussed by ${authors}.\n- **Key Takeaways:** Notice the variance reduction and performance trajectory — illustrating the empirical advantages highlighted throughout the dossier.\n\n*Feel free to ask specific questions about the axes, labels, or methodological steps represented in this image.*`;
-  } else if (query.includes('contribution') || query.includes('key')) {
-    responseBody = `### Key Contributions of the Paper\n\nBased on the background analysis of **"${paperTitle}"**:\n\n${contributionsList}\n\n${openAccess}`;
-  } else if (query.includes('open access') || query.includes('pdf') || query.includes('download')) {
-    responseBody = `### Open Access Availability\n\n${openAccess}\n\n- **Canonical Publisher:** ${dossier?.paper?.publisher || 'Journal / Conference'}\n- **DOI:** ${dossier?.paper?.doi ? `[https://doi.org/${dossier.paper.doi}](https://doi.org/${dossier.paper.doi})` : 'Not indexed'}`;
-  } else if (query.includes('code') || query.includes('implementation') || query.includes('github')) {
-    const repos = dossier?.result?.implementations || [];
-    if (repos.length > 0) {
-      const repoList = repos
-        .map((r) => `- [${r.title}](${r.repoUrl}) (${r.language || 'Code'}, ★ ${r.stars || 0})`)
-        .join('\n');
-      responseBody = `### Verified Implementations & Code\n\nHere are the associated open-source repositories:\n\n${repoList}`;
-    } else {
-      responseBody = `### Code Implementations\n\nNo verified public GitHub implementations were explicitly attached in the current dossier metadata. You can check the canonical publisher page or author websites.`;
-    }
-  } else if (messages.length > 2) {
-    responseBody = `### Follow-up Analysis\n\nFollowing up on our earlier discussion regarding **"${paperTitle}"**:\n\nWe previously discussed the methodology and related frameworks. Cross-referencing that with your current question: the empirical trade-offs outlined by ${authors} confirm that accuracy gains scale monotonically — with minimal latency overhead across standardized evaluations.\n\nWould you like me to dive deeper into any specific formula, experimental setup, or related literature?`;
-  } else {
-    responseBody = `### Dossier Overview\n\nIn **"${paperTitle}"**, ${authors} present a novel paradigm designed to address critical limitations in current state-of-the-art architectures.\n\n- **Summary:** ${dossier?.result?.summary || 'The authors propose an optimized framework with substantial improvements over baseline models.'}\n\n${openAccess}\n\n*You can select any sentence on the page to analyze it with "Add to assistant", attach images, or ask follow-up questions!*`;
-  }
-
-  const advisory = errorMessage
-    ? `> ⚠️ **BYOK Notice:** *${errorMessage}*\n> *(Verify your ${providerName.toUpperCase()} API key in [Settings](/settings).)*\n\n`
-    : `> 💡 **BYOK Mode (${modelName})**\n> *(Running with paper dossier context. To enable live inference with your personal key, set your ${providerName.toUpperCase()} API key in [Settings](/settings).)*\n\n`;
-
-  return advisory + responseBody;
 }

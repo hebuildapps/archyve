@@ -1,6 +1,8 @@
 import { createClient } from '@supabase/supabase-js';
 import { NormalizedPaper, ResearchResult, Source } from '@archyve/shared';
+import { checkSavedDossier } from '@/lib/ai/savedDossier';
 import type { AnalyzeOutcome } from '@/lib/observability/outcomes';
+import { findImplementations } from '@/lib/enrichment/github';
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
 const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
@@ -24,8 +26,12 @@ try {
 
 export interface StoredPaperData {
   paper: NormalizedPaper;
-  result: ResearchResult;
+  /** Null when the saved assessment does not pass the checks that new ones must pass. */
+  result: ResearchResult | null;
 }
+
+/** A search pattern that matches one DOI in any letter case. Signs that stand for "anything" are taken literally. */
+export const doiPattern = (doi: string) => doi.replace(/[\\%_]/g, '\\$&').replace(/\*/g, '_');
 
 /**
  * Retrieve a stored paper and its research dossier by URL or DOI.
@@ -34,8 +40,9 @@ export async function getStoredPaper(url: string, doi?: string | null): Promise<
   if (!supabase) return null;
 
   try {
-    const findBy = (column: 'doi' | 'url', value: string) =>
-      supabase
+    // DOIs have no letter case, but older rows keep the publisher's spelling.
+    const findBy = (column: 'doi' | 'url', value: string) => {
+      const rows = supabase!
         .from('papers')
         .select(`
         *,
@@ -43,9 +50,10 @@ export async function getStoredPaper(url: string, doi?: string | null): Promise<
           *,
           sources (*)
         )
-      `)
-        .eq(column, value)
-        .maybeSingle();
+      `);
+      return (column === 'doi' ? rows.ilike('doi', doiPattern(value)).order('updated_at', { ascending: false }) : rows.eq('url', value))
+        .limit(1).maybeSingle();
+    };
 
     // Search by DOI first (preferred), then by URL. The stored DOI can differ from the one
     // derived from the URL (e.g. an arXiv paper saved under its journal DOI).
@@ -106,11 +114,19 @@ export async function getStoredPaper(url: string, doi?: string | null): Promise<
       researchContext: resultDb.research_context,
       relatedConcepts: resultDb.related_concepts,
       relatedPapers: resultDb.related_papers || [],
-      implementations: resultDb.implementations || [],
+      // Links saved before evidence was recorded came from a title search, which was often wrong.
+      implementations: (resultDb.implementations || []).filter((link: { evidence?: string }) => link.evidence),
       sources: sources,
     };
+    if (resultDb.implementations?.some((link: { unchecked?: boolean }) => link.unchecked)) {
+      const found = await findImplementations(paper).catch(() => null);
+      if (found) {
+        result.implementations = found;
+        await supabase.from('research_results').update({ implementations: found }).eq('id', resultDb.id);
+      }
+    }
 
-    return { paper, result };
+    return { paper, result: checkSavedDossier(result, paper) };
   } catch (error) {
     console.error('Supabase query exception:', error);
     return null;
@@ -142,6 +158,13 @@ export async function storePaperResult(
       updated_at: new Date().toISOString(),
     };
 
+    // The same paper may be saved under another link. A second row with its DOI is refused, so update that one.
+    if (paper.doi) {
+      const { data: same } = await supabase.from('papers').select('url').ilike('doi', doiPattern(paper.doi))
+        .order('updated_at', { ascending: false }).limit(1).maybeSingle();
+      if (same) paperPayload.url = same.url;
+    }
+
     // Upsert using URL as the unique constraint
     const { data: paperData, error: paperError } = await supabase
       .from('papers')
@@ -167,7 +190,8 @@ export async function storePaperResult(
       research_context: result.researchContext,
       related_concepts: result.relatedConcepts,
       related_papers: result.relatedPapers,
-      implementations: result.implementations,
+      // The mark makes the next reader's visit search again.
+      implementations: result.codeUnchecked ? [{ unchecked: true }] : result.implementations,
       updated_at: new Date().toISOString(),
     };
 
@@ -244,45 +268,6 @@ export async function storeOutcome(outcome: AnalyzeOutcome): Promise<void> {
     .then((response: { error: { code?: string } | null }) => response, () => ({ error: { code: 'network' } }));
   if (error) console.warn('Analyze outcome not stored:', error.code);
 }
-
-/**
- * Retrieve recent papers from the persistent database
- */
-export async function getRecentPapers(limit: number = 10): Promise<Array<{
-  id: string;
-  title: string;
-  publisher: string;
-  publication_year: number | null;
-  url: string;
-  updated_at: string;
-  abstract?: string | null;
-  authors?: string[];
-  doi?: string | null;
-  venue?: string | null;
-  confidence_score?: number;
-  publisher_id?: string | null;
-}>> {
-  if (!supabase) return [];
-
-  try {
-    const { data, error } = await supabase
-      .from('papers')
-      .select('id, title, publisher, publication_year, url, updated_at, abstract, authors, doi, venue, confidence_score, publisher_id')
-      .order('updated_at', { ascending: false })
-      .limit(limit);
-
-    if (error) {
-      console.error('Supabase get recent papers error:', error);
-      return [];
-    }
-
-    return data || [];
-  } catch (error) {
-    console.error('Supabase get recent papers exception:', error);
-    return [];
-  }
-}
-
 
 const FEEDBACK_BUCKET = 'feedback';
 

@@ -1,17 +1,21 @@
+import { isWithinRateLimit } from '@/lib/cache/redis';
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { NormalizedPaperSchema, Source } from '@archyve/shared';
 import { getAdapterForUrl } from '@/lib/adapters';
 import { getCacheKey, setCachedResult } from '@/lib/cache/redis';
-import { storePaperResult, logAnalytics } from '@/lib/db/supabase';
+import { getStoredPaper, storePaperResult, logAnalytics } from '@/lib/db/supabase';
 import { fetchCrossrefMetadata } from '@/lib/enrichment/crossref';
 import { fetchOpenAlexMetadata, findDoiByTitleAndAuthor } from '@/lib/enrichment/openalex';
 import { checkUnpaywallOpenAccess, OpenAccessResult } from '@/lib/enrichment/unpaywall';
 import { trackOutcome } from '@/lib/observability/outcomes';
 import { validateAndMergeMetadata } from '@/lib/enrichment/validation';
+import { isSignedPaper } from '@/lib/security/paperSignature';
 import { generateResearchDossier } from '@/lib/ai/pipeline';
 
 export const dynamic = 'force-dynamic';
+
+const ASSESSMENTS_PER_HOUR = 60;
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
 const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '';
@@ -48,6 +52,11 @@ export async function POST(req: NextRequest) {
       );
     }
     
+    if (!(await isWithinRateLimit(`generate:${user.id}`, ASSESSMENTS_PER_HOUR, 3600))) {
+      trackOutcome(req, 'generate', 'unknown').update('error', { reason: 'rate_limited' });
+      return NextResponse.json({ error: 'You have reached the limit of 60 assessments an hour. Please try again later.' }, { status: 429 });
+    }
+
     // 2. An AI key is optional for viewing verified metadata.
     const apiKey = req.headers.get('x-gemini-key') || req.headers.get('x-groq-key') || req.headers.get('x-ai-key');
     const provider = req.headers.get('x-ai-provider') || 'gemini';
@@ -67,6 +76,8 @@ export async function POST(req: NextRequest) {
     }
     
     const paper = parseResult.data;
+    // A changed or unsigned record still gets an assessment for this reader, but is never saved for others.
+    const isChecked = isSignedPaper(paper, body.paper?.signature);
     const adapter = getAdapterForUrl(paper.url);
     if (!adapter) {
       trackOutcome(req, 'generate', 'unknown').update('error', { reason: 'unsupported_link' });
@@ -78,10 +89,15 @@ export async function POST(req: NextRequest) {
 
     const outcome = trackOutcome(req, 'generate', adapter.name);
     const encoder = new TextEncoder();
+    let cancelled = false;
     const stream = new ReadableStream({
-      cancel: outcome.abandoned,
+      cancel() {
+        cancelled = true;
+        outcome.abandoned();
+      },
       async start(controller) {
         const sendUpdate = (status: string, percentage: number, message: string, data?: any) => {
+          if (cancelled) return;
           console.log(`[STREAM UPDATE] Status: ${status} | %: ${percentage} | Msg: ${message}`);
           outcome.update(status, data);
           controller.enqueue(encoder.encode(JSON.stringify({ status, percentage, message, data }) + '\n'));
@@ -146,7 +162,6 @@ export async function POST(req: NextRequest) {
             } else {
               sendUpdate('error', 0, 'The registry records did not match this paper. Check its DOI before retrying.');
             }
-            controller.close();
             return;
           }
           
@@ -159,7 +174,6 @@ export async function POST(req: NextRequest) {
               reason: analysis.reason,
               openAccess: openAccessResult,
             });
-            controller.close();
             return;
           }
           const dossier = analysis.result;
@@ -217,9 +231,15 @@ export async function POST(req: NextRequest) {
           // 9. Persist to L2 Database (Supabase) & L1 Cache (Redis)
           console.log('>> Persisting results...');
           sendUpdate('saving', 95, 'Persisting generated research dossier...');
-          const paperId = await storePaperResult(mergedPaper, dossier);
+          // An assessment that readers already see is not replaced by a later one from someone else's model.
+          const canSave = isChecked && !(await getStoredPaper(mergedPaper.url, doi))?.result;
+          const paperId = canSave ? await storePaperResult(mergedPaper, dossier) : null;
           
-          if (!paperId) {
+          if (!isChecked) {
+            console.warn('>> Paper record was not signed by this site. Result not saved.');
+          } else if (!canSave) {
+            console.log('>> An assessment is already saved for this paper. Result not saved.');
+          } else if (!paperId) {
             console.error('>> Database persistence failed. Degraded state.');
             sendUpdate('degraded', 95, 'Warning: Database persistence failed. Dossier cached in Redis only.');
           } else {
@@ -229,7 +249,7 @@ export async function POST(req: NextRequest) {
           const outputData = { 
             paper: mergedPaper, 
             result: dossier,
-            persistenceStatus: paperId ? 'success' : 'degraded'
+            persistenceStatus: paperId || (isChecked && !canSave) ? 'success' : 'degraded'
           };
           
           // Cache under multiple keys to ensure page refresh can find it by URL or publisherId
@@ -238,7 +258,7 @@ export async function POST(req: NextRequest) {
           if (urlIdentifiers.publisherId) cacheKeysToSet.add(getCacheKey(urlIdentifiers.publisherId, adapter.name));
           cacheKeysToSet.add(getCacheKey(paper.url, 'url'));
 
-          for (const key of cacheKeysToSet) {
+          for (const key of canSave ? cacheKeysToSet : []) {
             console.log('>> Setting Redis cache key:', key);
             await setCachedResult(key, outputData).catch((err) => {
               console.error(`>> Failed to set Redis cache key ${key}:`, err);
@@ -251,13 +271,13 @@ export async function POST(req: NextRequest) {
           
           console.log('>> AI Dossier Generation Complete. Sending finished status...');
           sendUpdate('completed', 100, 'Dossier successfully generated.', outputData);
-          controller.close();
           console.log('>> STREAM CLOSED SUCCESS');
 
         } catch (streamError: any) {
           console.error('>> STREAM RUNTIME ERROR:', streamError);
           sendUpdate('error', 0, streamError.message || 'Stream processing error');
-          controller.close();
+        } finally {
+          if (!cancelled) controller.close();
         }
       }
     });

@@ -85,29 +85,16 @@ export function ArchyveScrambleBlock({
     return () => observer.disconnect();
   }, []);
 
-  // Looping schedule: hold for 3.8s, scramble & resolve, repeat
+  // Once, soon after the page opens. Movement that never stops distracts from reading.
   useEffect(() => {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     let cleanup: (() => void) | undefined;
-    let isCancelled = false;
-
-    const runLoop = () => {
-      if (isCancelled) return;
-      if (isOnScreenRef.current && !document.hidden) {
-        cleanup = scrambleAndResolve();
-      }
-
-      // Next cycle after resolution + hold period (~4.5s total)
-      timeoutId = setTimeout(() => {
-        runLoop();
-      }, 4600);
-    };
-
-    let timeoutId = setTimeout(runLoop, 2000);
-
+    const timeoutId = setTimeout(() => {
+      if (isOnScreenRef.current && !document.hidden) cleanup = scrambleAndResolve();
+    }, 2000);
     return () => {
-      isCancelled = true;
       clearTimeout(timeoutId);
-      if (cleanup) cleanup();
+      cleanup?.();
     };
   }, [scrambleAndResolve]);
 

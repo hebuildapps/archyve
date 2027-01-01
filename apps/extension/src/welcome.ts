@@ -144,8 +144,8 @@ document.addEventListener('DOMContentLoaded', () => {
           throw new Error(data.error_description || data.msg || data.message || 'Authentication failed');
         }
 
-        // Store session
-        chrome.storage.local.set({ userSession: data }, () => {
+        // Only the address is shown here. The site keeps its own login.
+        chrome.storage.local.set({ userSession: { user: { email: data.user?.email || email } } }, () => {
           updateLoggedInState(data.user?.email || email);
           showStatus('Signed in successfully!', false);
         });

@@ -54,7 +54,9 @@ export class PubMedAdapter implements PublisherAdapter {
       }
 
       // 2. PubMed URLs: pubmed.ncbi.nlm.nih.gov/42492356 or /pubmed/42492356
-      const pubmedMatch = path.match(/\/(?:pubmed\/)?(\d+)/i);
+      // Other numbers on these sites belong to journals and searches, not to papers.
+      const pubmedMatch = host === 'pubmed.ncbi.nlm.nih.gov' ? path.match(/^\/(?:pubmed\/)?(\d{1,9})(?:\/|$)/)
+        : path.match(/^\/pubmed\/(\d{1,9})(?:\/|$)/i);
       if (pubmedMatch) {
         return {
           publisherId: pubmedMatch[1],
@@ -140,6 +142,7 @@ export class PubMedAdapter implements PublisherAdapter {
     try {
       onProgress?.('E-utilities unavailable, attempting page metadata scrape...', 10);
       const response = await fetch(url, {
+        signal: AbortSignal.timeout(10_000),
         headers: {
           'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
         },

@@ -1,9 +1,12 @@
 'use client';
 export const dynamic = 'force-dynamic';
 
+import Link from 'next/link';
 import React, { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { listOpenedPapers } from '@/lib/db/openedPapers';
 import { supabaseClient } from '@/lib/db/supabaseClient';
+import { readPaperLink } from '@/lib/utils/paperLink';
 import {
   Search,
   BookOpen,
@@ -94,31 +97,12 @@ export default function Home() {
     };
   }, []);
 
-  // Fetch recent papers from public corpus
   const fetchRecentHistory = async () => {
     setLoadingRecent(true);
     try {
-      // 1. Fetch from server API route (bypasses browser RLS issues securely)
-      const res = await fetch('/api/research/recent');
-      if (res.ok) {
-        const json = await res.json();
-        if (Array.isArray(json.papers)) {
-          setRecentPapers(json.papers);
-          return;
-        }
-      }
-
-      // 2. Fallback to client-side Supabase query
-      const { data, error } = await supabaseClient
-        .from('papers')
-        .select('id, title, publisher, publication_year, url, updated_at, abstract, authors, doi, venue, confidence_score, publisher_id')
-        .order('updated_at', { ascending: false })
-        .limit(10);
-
-      if (error) throw error;
-      setRecentPapers(data || []);
+      setRecentPapers(await listOpenedPapers());
     } catch (err) {
-      console.warn('Recent papers query error:', err);
+      console.warn('Your papers could not be loaded:', err);
     } finally {
       setLoadingRecent(false);
     }
@@ -128,9 +112,9 @@ export default function Home() {
     e.preventDefault();
     setError('');
 
-    const trimmed = urlInput.trim();
+    const trimmed = readPaperLink(urlInput);
     if (!trimmed) {
-      setError('Please paste a paper URL.');
+      setError('Please paste a link or a DOI.');
       return;
     }
 
@@ -138,13 +122,13 @@ export default function Home() {
       new URL(trimmed);
       const adapter = getAdapterForUrl(trimmed);
       if (!adapter) {
-        setError('URL not supported yet. Please paste a link from arXiv, PubMed, IEEE, ScienceDirect, Springer, JSTOR, PMC, or doi.org.');
+        setError('We could not find a paper in this link. Paste its DOI, or a link to the paper on arXiv, PubMed or the publisher’s site.');
         return;
       }
       const pathUrl = encodeURIComponent(trimmed);
       router.push(`/${pathUrl}?trigger=search_bar`);
     } catch {
-      setError('Please enter a valid URL including http:// or https://');
+      setError('Please paste a link or a DOI.');
     }
   };
 
@@ -174,7 +158,7 @@ export default function Home() {
                   <span className="hidden sm:inline font-mono text-[11px] text-muted-foreground">{userEmail}</span>
                   <button
                     onClick={handleLogout}
-                    className="flex items-center gap-1 font-semibold text-rose-600 hover:text-rose-700 ml-1 transition-colors"
+                    className="flex items-center gap-1 font-semibold text-rose-600 dark:text-rose-300 hover:text-rose-700 ml-1 transition-colors"
                   >
                     <LogOut className="w-3 h-3" />
                     <span>Log Out</span>
@@ -220,7 +204,7 @@ export default function Home() {
             Research intelligence layer.
           </h1>
           <p className="text-sm font-sans text-muted-foreground max-w-md mx-auto leading-relaxed">
-            Analyze publisher pages instantly. Existing corpus is free to read anonymously. New generations require account login .
+            Find retractions, mismatched DOIs, and references that need a closer look. Analyze publisher pages and read saved assessments without an account. Sign in to generate a new assessment.
           </p>
         </div>
 
@@ -231,6 +215,10 @@ export default function Home() {
           onSubmit={handleSubmit}
           error={error}
         />
+
+        <p className="text-center text-xs text-muted-foreground -mt-4">
+          <Link href="/references" className="text-brand-primary underline underline-offset-2">Check a reference list</Link>
+        </p>
 
         {/* Fastest way to research strip */}
         <div className="flex items-center justify-center -mt-4">
@@ -266,7 +254,7 @@ export default function Home() {
               <div className="flex items-center gap-2 text-brand-primary">
                 <History className="w-4 h-4 text-brand-primary" />
                 <h2 className="text-xs font-mono uppercase tracking-wider font-semibold">
-                  Your Workspace Recent History
+                  Your workspace
                 </h2>
               </div>
             </div>
@@ -307,7 +295,7 @@ export default function Home() {
               </div>
             ) : (
               <p className="text-xs text-muted-foreground font-mono leading-relaxed">
-                No recent searches. Paste a URL to start generating your research corpus.
+                Papers you open will wait for you here.
               </p>
             )}
           </div>
@@ -322,11 +310,11 @@ export default function Home() {
             <div className="flex items-center gap-1.5 text-brand-primary">
               <BookOpen className="w-3.5 h-3.5" />
               <h3 className="text-xs font-mono uppercase tracking-wider font-semibold">
-                Adapter Scrape
+                Read the abstract
               </h3>
             </div>
             <p className="text-xs text-muted-foreground leading-relaxed">
-              Detects and parses specific identifiers from IEEE Xplore, ScienceDirect, Springer, JSTOR, and arXiv URLs.
+              Open a DOI or paper link to see the abstract, publication details, and any retraction or correction found.
             </p>
           </div>
 
@@ -334,11 +322,11 @@ export default function Home() {
             <div className="flex items-center gap-1.5 text-brand-primary">
               <ShieldCheck className="w-3.5 h-3.5" />
               <h3 className="text-xs font-mono uppercase tracking-wider font-semibold">
-                Source Validation
+                See the evidence
               </h3>
             </div>
             <p className="text-xs text-muted-foreground leading-relaxed">
-              Queries Crossref & OpenAlex API, validates details, and locates legal Open Access PDFs.
+              With an AI key, get a reading assessment with excerpts from the abstract that support its key points.
             </p>
           </div>
 
@@ -346,11 +334,11 @@ export default function Home() {
             <div className="flex items-center gap-1.5 text-brand-primary">
               <Cpu className="w-3.5 h-3.5" />
               <h3 className="text-xs font-mono uppercase tracking-wider font-semibold">
-                AI Synthesis
+                Find free full text
               </h3>
             </div>
             <p className="text-xs text-muted-foreground leading-relaxed">
-              Generates a structured, schema-validated JSON dossier with summaries and reading assessments.
+              Follow the open-access link when a free copy is found.
             </p>
           </div>
         </div>
@@ -366,6 +354,7 @@ export default function Home() {
         </div>
 
         <div className="flex items-center gap-4">
+          <Link href="/references" className="hover:text-foreground transition-colors">References</Link>
           <button
             onClick={() => router.push('/blog')}
             className="hover:text-foreground cursor-pointer transition-colors"

@@ -6,7 +6,10 @@ import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { ResearchResult, NormalizedPaper } from '@archyve/shared';
 import { keyStore } from '@/lib/security/AIKeyStore';
 import { supabaseClient } from '@/lib/db/supabaseClient';
+import { rememberOpenedPaper } from '@/lib/db/openedPapers';
+import { openAccessOf } from '@/lib/enrichment/openAccess';
 import { ResearchHeader } from '@/components/research/ResearchHeader';
+import { PaperStatusLine } from '@/components/research/PaperStatusLine';
 import { SourceAbstract } from '@/components/research/SourceAbstract';
 import { SummarySection } from '@/components/research/SummarySection';
 import { ShouldIReadCard } from '@/components/research/ShouldIReadCard';
@@ -32,6 +35,9 @@ export default function ResearchDossierPage() {
   // Page states
   const [loading, setLoading] = useState(true);
   const [metadataNotice, setMetadataNotice] = useState<string | null>(null);
+  const [metadataReason, setMetadataReason] = useState<string | null>(null);
+  // The link whose hidden assessment the reader chose to replace. Another paper needs its own choice.
+  const [replaceFor, setReplaceFor] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [showFeedbackToast, setShowFeedbackToast] = useState(false);
   const [screenshot, setScreenshot] = useState<string | null>(null);
@@ -45,7 +51,7 @@ export default function ResearchDossierPage() {
     try {
       const { domToJpeg } = await import('modern-screenshot');
       if (errorViewRef.current) {
-        image = await domToJpeg(errorViewRef.current, { quality: 0.85, backgroundColor: '#0d0d0f', timeout: 5000 });
+        image = await domToJpeg(errorViewRef.current, { quality: 0.85, backgroundColor: getComputedStyle(document.body).backgroundColor, timeout: 5000 });
       }
     } catch (err) {
       console.error('Could not capture a screenshot:', err);
@@ -95,11 +101,21 @@ export default function ResearchDossierPage() {
   ]);
 
   // Decode URL from segment params
+  const paperLink = paper?.url;
+  const isReady = Boolean(result);
+  useEffect(() => {
+    if (paperLink) rememberOpenedPaper(paperLink).catch(() => {});
+  }, [paperLink, isReady]);
+
   useEffect(() => {
     if (!params?.paperUrl) return;
     const parts = Array.isArray(params.paperUrl) ? params.paperUrl : [params.paperUrl];
     let decodedUrl = parts.map(decodeURIComponent).join('/');
     decodedUrl = decodedUrl.replace(/^(https?:)\/([^\/])/, '$1//$2');
+    // When someone types archyve.xyz/ in front of a link, the browser splits off everything after "?".
+    const rest = new URLSearchParams(window.location.search);
+    rest.delete('trigger');
+    if (rest.size > 0 && !decodedUrl.includes('?')) decodedUrl += `?${rest}`;
     setPaperUrl(decodedUrl);
   }, [params]);
 
@@ -167,6 +183,7 @@ export default function ResearchDossierPage() {
             source: 'unknown',
             trigger,
             timestamp: new Date().toISOString(),
+            replaceHidden: replaceFor === paperUrl,
           }),
           signal: controller.signal,
         });
@@ -187,6 +204,7 @@ export default function ResearchDossierPage() {
           if (isMounted && chunk.status === 'metadata_only' && chunk.data?.paper) {
             setPaper(chunk.data.paper);
             setMetadataNotice(chunk.message || 'Only metadata is available.');
+            setMetadataReason(chunk.data.reason ?? null);
             setIsNewPaper(false);
             setLoading(false);
             return;
@@ -283,7 +301,7 @@ export default function ResearchDossierPage() {
       isMounted = false;
       controller.abort();
     };
-  }, [paperUrl]);
+  }, [paperUrl, replaceFor]);
 
   // Authenticated Generation Flow (resuming after checkpoint gate)
   useEffect(() => {
@@ -340,6 +358,7 @@ export default function ResearchDossierPage() {
           if (isMounted && chunk.status === 'metadata_only' && chunk.data?.paper) {
             setPaper(chunk.data.paper);
             setMetadataNotice(chunk.message || 'Only metadata is available.');
+            setMetadataReason(chunk.data.reason ?? null);
             setIsNewPaper(false);
             setLoading(false);
             return;
@@ -450,13 +469,25 @@ export default function ResearchDossierPage() {
             doi={paper.doi}
             url={paper.url}
           />
+          <PaperStatusLine doi={paper.doi} openedUrl={paperUrl} />
           <section role="status" className="border border-border rounded-2xl bg-card p-6 mb-10">
             <h2 className="text-sm font-semibold text-foreground">No AI assessment</h2>
             <p className="text-sm text-muted-foreground leading-relaxed mt-1.5 mb-4">{metadataNotice}</p>
             <div className="flex items-center gap-3">
-              <button onClick={() => window.location.reload()} className="btn-primary">Retry</button>
-              <button onClick={() => router.push('/settings')} className="btn-ghost">Settings</button>
+              {metadataReason === 'missing_abstract' ? (
+                <a href={paper.url} target="_blank" rel="noopener noreferrer" className="btn-primary">Open publisher page</a>
+              ) : metadataReason === 'hidden_assessment' ? (
+                <button onClick={() => setReplaceFor(paperUrl)} className="btn-primary">Generate a new assessment</button>
+              ) : (
+                <>
+                  <button onClick={() => window.location.reload()} className="btn-primary">Retry</button>
+                  <button onClick={() => router.push('/settings')} className="btn-ghost">Settings</button>
+                </>
+              )}
             </div>
+            {metadataReason === 'hidden_assessment' && (
+              <p className="text-xs text-muted-foreground mt-3">It is written from the abstract with your own AI key. Nothing is sent until you choose this.</p>
+            )}
           </section>
           <SourceAbstract abstract={paper.abstract} />
         </div>
@@ -467,7 +498,7 @@ export default function ResearchDossierPage() {
   // Error View with Retry and Feedback Toast
   if (error) {
     return (
-      <main ref={errorViewRef} className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-[#0d0d0f] select-none text-white px-4">
+      <main ref={errorViewRef} className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-background text-foreground px-4">
         <div className="flex flex-col items-center max-w-md w-full text-center">
           {/* Brand Emblem */}
           <div className="flex items-center justify-center mb-6">
@@ -478,10 +509,10 @@ export default function ResearchDossierPage() {
             />
           </div>
 
-          <h1 className="text-xl sm:text-2xl font-serif font-medium tracking-tight text-[#f5f5f7] mb-2">
-            Retrieval Failed
+          <h1 className="text-xl sm:text-2xl font-serif font-medium tracking-tight text-foreground mb-2">
+            We could not open this paper
           </h1>
-          <p className="text-xs sm:text-[13px] text-[#8e8e93] font-sans leading-relaxed mb-6 max-w-sm">
+          <p className="text-xs sm:text-[13px] text-muted-foreground font-sans leading-relaxed mb-6 max-w-sm">
             {error}
           </p>
 
@@ -494,13 +525,13 @@ export default function ResearchDossierPage() {
                 generationTriggeredRef.current = false;
                 window.location.reload();
               }}
-              className="px-5 py-2 rounded-xl text-xs font-medium bg-[#B7FF38] text-black hover:bg-[#a6ec2e] transition-colors cursor-pointer"
+              className="btn-primary"
             >
               Retry
             </button>
             <button
               onClick={openFeedback}
-              className="px-5 py-2 rounded-xl text-xs font-medium bg-white/[0.08] hover:bg-white/[0.12] text-[#f5f5f7] border border-white/[0.08] transition-colors cursor-pointer"
+              className="btn-ghost"
             >
               Send Feedback
             </button>
@@ -508,7 +539,7 @@ export default function ResearchDossierPage() {
 
           <button
             onClick={() => router.push('/')}
-            className="mt-6 text-[11px] text-[#636369] hover:text-[#8e8e93] transition-colors cursor-pointer font-sans"
+            className="mt-6 py-2 text-xs text-muted-foreground hover:text-foreground transition-colors cursor-pointer font-sans"
           >
             ← Back to Home
           </button>
@@ -554,6 +585,9 @@ export default function ResearchDossierPage() {
             doi={paper.doi}
             url={paper.url}
           />
+          <PaperStatusLine doi={paper.doi} openedUrl={paperUrl} />
+
+          <SourceAbstract abstract={paper.abstract} />
 
           {/* Authenticated check gate card */}
           <div className="rounded-3xl bg-card border border-border p-8 shadow-xs space-y-6 text-center text-foreground relative overflow-hidden max-w-lg mx-auto">
@@ -564,10 +598,10 @@ export default function ResearchDossierPage() {
 
               <div className="space-y-2">
                 <h2 className="text-xl font-serif font-medium tracking-tight text-foreground">
-                  Want to complete your research analysis?
+                  Sign in for the AI summary
                 </h2>
                 <p className="text-xs text-muted-foreground max-w-sm mx-auto leading-relaxed font-sans">
-                  Unlock metadata discovery, legal open-access PDF finders, and structured AI-powered insights for this paper.
+                  It is written from the abstract, using your own AI key.
                 </p>
               </div>
 
@@ -619,6 +653,7 @@ export default function ResearchDossierPage() {
             doi={paper.doi}
             url={paper.url}
           />
+          <PaperStatusLine doi={paper.doi} openedUrl={paperUrl} />
 
           <SourceAbstract abstract={paper.abstract} />
 
@@ -634,7 +669,7 @@ export default function ResearchDossierPage() {
                   AI Provider Key Required
                 </h2>
                 <p className="text-xs text-muted-foreground max-w-sm mx-auto leading-relaxed font-sans">
-                  You are logged in, but you haven&apos;t configured your AI API key yet. Archyve operates in BYOK-mode to keep services sustainable.
+                  The summary is written with your own AI key. Add one in Settings.
                 </p>
               </div>
 
@@ -664,7 +699,7 @@ export default function ResearchDossierPage() {
   if (!result || !paper) return null;
 
   return (
-    <main className="flex-1 bg-background py-12 px-4 font-sans relative min-h-screen">
+    <main className="flex-1 bg-background pt-12 pb-40 px-4 font-sans relative min-h-screen">
       <div
         ref={dossierContainerRef}
         className="max-w-3xl mx-auto"
@@ -693,33 +728,25 @@ export default function ResearchDossierPage() {
           doi={paper.doi}
           url={paper.url}
         />
+        <PaperStatusLine doi={paper.doi} openedUrl={paperUrl} />
 
-        <SummarySection summary={result.summary} />
+        <SummarySection summary={result.summary} hasAbstract={Boolean(plainText(paper.abstract))} />
 
         {plainText(paper.abstract) ? (
-          <>
-            <p className="text-xs text-muted-foreground mb-4">
-              Written by AI from the abstract. The full paper was not read.
-            </p>
-            <ShouldIReadCard
-              score={result.readRecommendation.score}
-              explanation={result.readRecommendation.explanation}
-              relevanceTopics={result.readRecommendation.relevanceTopics}
-              difficulty={result.readRecommendation.difficulty}
-              estimatedReadingTime={result.readRecommendation.estimatedReadingTime}
-            />
-          </>
+          <ShouldIReadCard
+            score={result.readRecommendation.score}
+            explanation={result.readRecommendation.explanation}
+            relevanceTopics={result.readRecommendation.relevanceTopics}
+            difficulty={result.readRecommendation.difficulty}
+            estimatedReadingTime={result.readRecommendation.estimatedReadingTime}
+          />
         ) : (
           <p className="text-sm text-muted-foreground mb-10">
             No reading recommendation: this paper has no abstract on record to base one on.
           </p>
         )}
 
-        <OpenAccessSection
-          available={result.openAccess.available}
-          sourceName={result.openAccess.sourceName}
-          url={result.openAccess.url}
-        />
+        <OpenAccessSection {...openAccessOf(paper, result.openAccess)} />
 
         <ResearchContextSection
           abstract={paper.abstract}
@@ -746,7 +773,7 @@ export default function ResearchDossierPage() {
 
       <Chatbox
         paper={paper}
-        result={result}
+        result={{ ...result, openAccess: { ...result.openAccess, ...openAccessOf(paper, result.openAccess) } }}
         initialQuotedText={quotedText}
         onClearQuotedText={() => setQuotedText(null)}
       />

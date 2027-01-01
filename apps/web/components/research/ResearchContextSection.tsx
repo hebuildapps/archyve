@@ -57,6 +57,9 @@ export function ResearchContextSection({
         <p className="text-foreground/90 text-sm leading-relaxed bg-card p-4 rounded-xl border border-border/70 font-sans">
           {researchContext}
         </p>
+        <p className="mt-2 text-xs text-muted-foreground">
+          Written by AI and not checked against a source. Confirm it before you rely on it.
+        </p>
       </div>
       )}
 

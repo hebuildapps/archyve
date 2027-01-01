@@ -1,5 +1,6 @@
 import { bareDoi } from '../utils/doi';
 import { Redis } from '@upstash/redis';
+import { isWithinMemoryLimit } from './memoryLimit';
 import { NormalizedPaper, ResearchResult } from '@archyve/shared';
 
 // Initialize Upstash Redis client
@@ -10,6 +11,9 @@ try {
     redis = new Redis({
       url: process.env.UPSTASH_REDIS_REST_URL,
       token: process.env.UPSTASH_REDIS_REST_TOKEN,
+      // A cache that is down must not hold up the reader.
+      retry: { retries: 1, backoff: () => 100 },
+      signal: () => AbortSignal.timeout(2000),
     });
   } else {
     console.warn('Upstash Redis environment variables are missing. Cache disabled.');
@@ -25,10 +29,10 @@ export interface CachedPaperData {
   result: ResearchResult;
 }
 
-// Version away from keys that conflated numeric publisher IDs and stripped DOI punctuation.
+// Version away from entries saved before claims and code links were checked against the paper.
 export function getCacheKey(identifier: string, namespace: string): string {
   const value = namespace === 'doi' ? bareDoi(identifier) ?? identifier.trim().toLowerCase() : identifier;
-  return `paper:v2:${namespace}:${encodeURIComponent(value)}`;
+  return `paper:v3:${namespace}:${encodeURIComponent(value)}`;
 }
 
 export async function getCachedResult(key: string): Promise<CachedPaperData | null> {
@@ -117,17 +121,17 @@ export async function waitForProcessingResult(
 
 /**
  * Counts one use of `key` and reports whether it is still within `limit` per window.
- * Allows the request when Redis is unavailable.
+ * Counts in this server process when Redis is unavailable.
  */
 export async function isWithinRateLimit(key: string, limit: number, windowSeconds: number): Promise<boolean> {
-  if (!redis) return true;
+  const bucketKey = `ratelimit:${key}:${Math.floor(Date.now() / (windowSeconds * 1000))}`;
+  if (!redis) return isWithinMemoryLimit(bucketKey, limit);
   try {
-    const bucketKey = `ratelimit:${key}:${Math.floor(Date.now() / (windowSeconds * 1000))}`;
     const count = await redis.incr(bucketKey);
     if (count === 1) await redis.expire(bucketKey, windowSeconds);
     return count <= limit;
   } catch (error) {
     console.error('Redis rate limit error:', error);
-    return true;
+    return isWithinMemoryLimit(bucketKey, limit);
   }
 }

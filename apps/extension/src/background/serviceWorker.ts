@@ -17,7 +17,7 @@ function isSupportedUrl(url?: string): boolean {
   if (!url) return false;
   try {
     const parsed = new URL(url);
-    return SUPPORTED_DOMAINS.some(domain => parsed.hostname.includes(domain));
+    return SUPPORTED_DOMAINS.some(domain => parsed.hostname === domain || parsed.hostname.endsWith('.' + domain));
   } catch {
     return false;
   }
@@ -39,6 +39,12 @@ function triggerArchyve(url?: string) {
 // 1. Context Menu & Onboarding Registration
 chrome.runtime.onInstalled.addListener((details) => {
   const currentVersion = chrome.runtime.getManifest().version;
+
+  // Earlier versions kept AI keys and a full login session here, and never used them.
+  chrome.storage.local.remove(['groqApiKey', 'apiKey']);
+  chrome.storage.local.get(['userSession'], ({ userSession }) => {
+    if (userSession) chrome.storage.local.set({ userSession: { user: { email: userSession.user?.email } } });
+  });
 
   if (details.reason === 'install') {
     chrome.storage.local.set({ lastSeenVersion: currentVersion }, () => {

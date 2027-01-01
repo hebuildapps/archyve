@@ -130,6 +130,12 @@ export const AssistantMarkdown = memo(function AssistantMarkdown({ content }: As
               </a>
             );
           },
+          // An image would load by itself, so text hidden in a paper could make it send the question elsewhere.
+          img({ src, alt }) {
+            return typeof src === 'string' && /^https?:/i.test(src)
+              ? <a href={src} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">{alt || 'Image'}</a>
+              : <>{alt}</>;
+          },
           pre({ children }) {
             return <>{children}</>;
           },

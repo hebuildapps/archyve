@@ -47,8 +47,6 @@ function copyCompiledJs(targetDir) {
     'background.js.map',
     'content.js',
     'content.js.map',
-    'options.js',
-    'options.js.map',
     'welcome.js',
     'welcome.js.map',
     'popup.js',
