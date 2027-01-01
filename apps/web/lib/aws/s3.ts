@@ -106,7 +106,7 @@ export async function uploadImageToS3(
   }
 
   const cleanFilename = originalFilename.replace(/[^a-zA-Z0-9.-]/g, '_');
-  const s3Key = `archyve-assistant/${Date.now()}-${cleanFilename}`;
+  const s3Key = `archyve-assistant/${crypto.randomUUID()}-${cleanFilename}`;
   const bucket = bucketName();
   if (!isS3Configured()) {
     console.warn(
