@@ -68,3 +68,19 @@ test('one paper has one address, whatever letter case its DOI was typed in', () 
 test('a saved DOI is matched in any letter case, and its signs are not wildcards', () => {
   assert.equal(doiPattern('10.1007/978-3_16%2'), '10.1007/978-3\\_16\\%2');
 });
+
+test('a paper saved under another link is updated, not added twice', async (t) => {
+  Object.assign(process.env, { NEXT_PUBLIC_SUPABASE_URL: 'http://db.test', SUPABASE_SERVICE_ROLE_KEY: 'server-secret' });
+  let saved: { url?: string } = {};
+  t.mock.method(globalThis, 'fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = decodeURIComponent(String(input));
+    if (url.includes('/papers') && init?.method === 'POST') saved = JSON.parse(String(init.body));
+    if (url.includes('/papers') && init?.method !== 'POST') return Response.json(url.includes('doi=ilike.10.1016/s0140') ? { url: 'https://www.sciencedirect.com/old' } : []);
+    return Response.json({ id: 'row' });
+  });
+  // The client is made when the module loads, so load a second copy that sees the settings above.
+  const { storePaperResult } = await import('../lib/db/supabase?again' as string);
+  const paper = { title: 'T', authors: [], doi: '10.1016/s0140-6736(97)11096-0', publisher: 'P', url: 'https://doi.org/10.1016/s0140-6736(97)11096-0', confidenceScore: 1 };
+  await storePaperResult(paper, { readRecommendation: {} });
+  assert.equal(saved.url, 'https://www.sciencedirect.com/old');
+});

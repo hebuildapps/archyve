@@ -147,6 +147,13 @@ export async function storePaperResult(
       updated_at: new Date().toISOString(),
     };
 
+    // The same paper may be saved under another link. A second row with its DOI is refused, so update that one.
+    if (paper.doi) {
+      const { data: same } = await supabase.from('papers').select('url').ilike('doi', doiPattern(paper.doi))
+        .order('updated_at', { ascending: false }).limit(1).maybeSingle();
+      if (same) paperPayload.url = same.url;
+    }
+
     // Upsert using URL as the unique constraint
     const { data: paperData, error: paperError } = await supabase
       .from('papers')
