@@ -10,8 +10,10 @@ export interface Reference {
   year: number | null;
   doi: string | null;
   isArxiv: boolean;
-  /** A journal or conference paper, which Crossref nearly always lists. Unknown for plain lists. */
+  /** A journal or conference paper, which Crossref nearly always lists. */
   isPaper?: boolean;
+  /** A whole book. Reviews of it in journals carry the same title and often the same author. */
+  isBook?: boolean;
   /** Plain text to search with when there is no title field. */
   text: string;
   /** Where the BibTeX entry starts, and where its first field starts, in the original text. */
@@ -19,7 +21,7 @@ export interface Reference {
   fieldsStart?: number;
 }
 
-const ARXIV_ID = /(?:arxiv[:./\s]*(?:org\/(?:abs|pdf|html)\/)?|^)((?:\d{4}\.\d{4,5})|(?:[a-z-]+(?:\.[a-z]{2})?\/\d{7}))(?:v\d+)?/i;
+const ARXIV_ID = /(?:arxiv[:./\s]*(?:org\/(?:abs|pdf|html)\/)?|^)((?:\d{4}\.\d{4,5})|(?:[a-z-]{1,20}(?:\.[a-z]{2})?\/\d{7}))(?:v\d+)?/i;
 const DOI = /\b10\.\d{4,9}\/[^\s"{}]{1,300}/i;
 
 /** Readable text from a BibTeX value: accents and commands lose their markup but keep their letters. */
@@ -116,6 +118,7 @@ function parseBibtex(text: string): Reference[] {
       doi,
       isArxiv: Boolean(doi?.startsWith('10.48550/arxiv.')),
       isPaper: /^(?:article|inproceedings|conference)$/i.test(match[2]),
+      isBook: /^(?:book|inbook|booklet|manual|phdthesis|mastersthesis|thesis|collection)$/i.test(match[2]),
       text: '',
       start: match.index,
       fieldsStart: match.index + match[0].length,
@@ -125,6 +128,11 @@ function parseBibtex(text: string): Reference[] {
   return references;
 }
 
+/** "12(3), 45-67", "12:345-9" or "vol. 12", which only articles have. */
+const VOLUME = /\b\d{1,4}\s?\(\d{1,4}(?:[-–]\d{1,4})?\)|\b\d{1,4}\s?[:,]\s?(?:pp?\.\s?)?[a-z]?\d{1,6}\s?[-–]\s?[a-z]?\d{1,6}\b|\bvol(?:ume|\.)\s?\d|\bin proceedings\b|\bproc\./i;
+/** A publisher or an edition, which articles do not name. */
+const BOOK = /\b(?:university press|press|publishers?|publishing|verlag|\d(?:st|nd|rd|th) ed(?:ition|n|\.)|& sons|and sons|oliver (?:and|&) boyd|isbn)\b/i;
+
 function parseLines(text: string): Reference[] {
   return text.split(/\r?\n/).flatMap((raw, index) => {
     const line = raw.trim();
@@ -133,7 +141,8 @@ function parseLines(text: string): Reference[] {
     const doi = findDoi(line) ?? (arxiv ? bareDoi(`10.48550/arXiv.${arxiv}`) : null);
     return [{
       key: `Line ${index + 1}`, title: null, author: null, year: null, doi,
-      isArxiv: Boolean(doi?.startsWith('10.48550/arxiv.')), text: line.slice(0, 400),
+      isArxiv: Boolean(doi?.startsWith('10.48550/arxiv.')), isPaper: VOLUME.test(line.slice(0, 600)), isBook: BOOK.test(line.slice(0, 600)),
+      text: line.slice(0, 400),
     }];
   });
 }

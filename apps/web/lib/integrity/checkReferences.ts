@@ -44,6 +44,7 @@ async function search(reference: Reference, published = false): Promise<Match | 
       if (!doi || typeof title !== 'string') continue;
       const families = (item.author ?? []).map((author: { family?: string; name?: string }) => author.family ?? author.name).filter(Boolean) as string[];
       if (published && !['journal-article', 'proceedings-article'].includes(item.type)) continue;
+      if (reference.isBook && !reference.isPaper && ['journal-article', 'proceedings-article', 'posted-content'].includes(item.type)) continue;
       const matched = reference.title
         ? sameTitle(reference.title, title, 0.9) && families.length > 0 && sameAuthor(reference.author, families)
         // A free-text line must contain the whole title and an author of the record.

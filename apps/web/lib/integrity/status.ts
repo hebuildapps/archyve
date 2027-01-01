@@ -211,7 +211,7 @@ export async function fetchStatuses(dois: string[], cache: RequestInit = {}, isO
     }
     // The list search looks only at a record's main DOI, so it misses preprints that were published since.
     const unfound = wanted.filter((doi) => statuses.get(doi)!.isPreprint && statuses.get(doi)!.openalex === 'not_listed');
-    for (const doi of unfound.slice(0, MAX_SINGLE_LOOKUPS)) await askAlone(doi);
+    for (const doi of unfound.slice(0, MAX_SINGLE_LOOKUPS)) if (!isOver()) await askAlone(doi);
   };
 
   // Crossref first: its notices carry a date and a link, and OpenAlex only confirms them.

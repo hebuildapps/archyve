@@ -154,3 +154,25 @@ test('a paper that seems not to exist is listed before books without a record', 
   const { unchecked } = groupReferences(await checkReferences(parseReferences('@book{b, title={The long book title}, author={A B}}\n@article{a, title={Hierarchical quantum attention}, author={C D}}')));
   assert.deepEqual(unchecked.map(({ key }) => key), ['a', 'b']);
 });
+
+test('a long line of repeated words costs no time', () => {
+  const started = Date.now();
+  parseReferences('arxiv'.repeat(80_000));
+  parseReferences('a-'.repeat(200_000));
+  assert.ok(Date.now() - started < 1000);
+});
+
+test('plain lines that read like an article are expected to have a record, and books are not', () => {
+  const [article, book, plain] = parseReferences([
+    'Smith J, Lee K. A paper that nobody wrote. Nature Methods 12(3), 45-67 (2019).',
+    'Fisher, R. A. The Design of Experiments. Oliver and Boyd, Edinburgh, 1935.',
+    'World Health Organization. Global report on diabetes, 2016.',
+  ].join('\n'));
+  assert.deepEqual([article.isPaper, book.isPaper, plain.isPaper], [true, false, false]);
+  assert.deepEqual([article.isBook, book.isBook, plain.isBook], [false, true, false]);
+});
+
+test('a journal review of a book is not taken for the book', async (t) => {
+  crossref(t, [work('10.2307/2277749', 'The Design of Experiments', 'Fisher', 1935)]);
+  assert.deepEqual(await kinds('@book{f, title={The Design of Experiments}, author={Fisher, R. A.}, year={1935}}'), [['no_record']]);
+});
