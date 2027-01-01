@@ -5,7 +5,7 @@ import { fetchEuropePmcText } from './europePmc';
 export type PaperRead = PaperText & { read: 'full_text' | 'abstract'; /** For the retraction check. */ doi: string | null };
 
 const SEARCH = 'https://www.ebi.ac.uk/europepmc/webservices/rest/search?format=json&resultType=core&pageSize=1&query=';
-const HEADERS = { 'User-Agent': 'ArchyveResearchAgent/2.0 (mailto:hello@archyve.app)' };
+const HEADERS = { 'User-Agent': 'ArchyveResearchAgent/2.0 (mailto:archyveai@gmail.com)' };
 
 /** The identifier in what a reader typed: a DOI, an arXiv ID or a PubMed Central ID, alone or inside a link. */
 export function readIdentifier(input: string): { arxiv?: string; pmcid?: string; doi?: string } | null {

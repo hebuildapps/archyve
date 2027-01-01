@@ -55,7 +55,7 @@ export async function fetchEuropePmcText(pmcid: string): Promise<PaperText | nul
   try {
     const response = await fetch(`https://www.ebi.ac.uk/europepmc/webservices/rest/${pmcid}/fullTextXML`, {
       next: { revalidate: 60 * 60 * 24 * 7 },
-      headers: { 'User-Agent': 'ArchyveResearchAgent/2.0 (mailto:hello@archyve.app)' },
+      headers: { 'User-Agent': 'ArchyveResearchAgent/2.0 (mailto:archyveai@gmail.com)' },
       signal: AbortSignal.timeout(15_000),
     });
     if (!response.ok) return null;
