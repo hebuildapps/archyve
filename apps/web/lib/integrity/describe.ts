@@ -33,7 +33,9 @@ export function describeNoNotices(status: PaperStatus): string {
   }
   const date = formatDate(status.checkedAt);
   const failed = [status.crossref === 'unavailable' && 'Crossref', status.openalex === 'unavailable' && 'OpenAlex'].filter(Boolean) as string[];
-  return `No retraction or correction notice found in ${list(checked)}${date ? ` on ${date}` : ''}.` +
+  // OpenAlex records retractions only.
+  const looked = status.crossref === 'checked' ? 'retraction or correction notice' : 'retraction';
+  return `No ${looked} found in ${list(checked)}${date ? ` on ${date}` : ''}.` +
     (failed.length ? ` ${list(failed)} did not respond.` : '') +
     (status.isPreprint ? ' Notices for preprints are rarely recorded, so this is a weak check.' : '');
 }
