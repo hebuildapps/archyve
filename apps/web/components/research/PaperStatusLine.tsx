@@ -42,12 +42,12 @@ export function PaperStatusLine({ doi, openedUrl }: PaperStatusLineProps) {
   return (
     <section aria-label="Paper status" className="mb-8 space-y-2">
       {status.notices.length > 0 ? (
-        <ul className={`rounded-2xl border bg-card p-4 space-y-1.5 text-sm leading-relaxed ${serious ? 'border-red-600/60' : 'border-border'}`}>
+        <ul className={`rounded-2xl border bg-card p-4 space-y-1.5 text-sm leading-relaxed ${serious ? 'border-red-600/60 dark:border-red-400' : 'border-border'}`}>
           {status.notices.map((notice) => (
-            <li key={`${notice.kind}-${notice.doi}`} className="text-foreground">
+            <li key={`${notice.kind}-${notice.doi}`} className={`text-foreground ${notice.kind === 'correction' ? '' : 'font-semibold'}`}>
               {describeNotice(notice)}{' '}
               {notice.doi && (
-                <a href={`https://doi.org/${notice.doi}`} target="_blank" rel="noopener noreferrer" className="text-brand-primary underline underline-offset-2">
+                <a href={`https://doi.org/${notice.doi}`} target="_blank" rel="noopener noreferrer" className="text-brand-primary font-normal underline underline-offset-2">
                   Read the notice
                 </a>
               )}
