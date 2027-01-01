@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import type { NormalizedPaper, ResearchResult } from '@archyve/shared';
+import { SourceAbstract } from '../components/research/SourceAbstract';
 import { findPassage, groundResult, plainText, splitSentences, unsupportedNames, unsupportedNumbers, verifyQuote } from '../lib/ai/grounding';
 
 const abstract = 'We introduce a balun in 0.13-μm CMOS technology. Measured conversion loss is 6.5 dB from 15 to 60 GHz. ' +
@@ -122,4 +125,10 @@ test('an abstract full of broken tags costs no time', () => {
   const started = Date.now();
   plainText('<a'.repeat(200_000));
   assert.ok(Date.now() - started < 500);
+});
+
+test('the abstract on the page shows plain characters and keeps text after a less-than sign', () => {
+  const html = renderToStaticMarkup(createElement(SourceAbstract, { abstract: '<jats:p>Data from &gt;500,000 trees, p < 0.05 in all.</jats:p>' }));
+  // React writes > and < as codes once, which the browser shows as characters.
+  assert.ok(html.includes('Data from &gt;500,000 trees, p &lt; 0.05 in all.'));
 });
