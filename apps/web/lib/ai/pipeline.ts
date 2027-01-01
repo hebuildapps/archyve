@@ -4,7 +4,7 @@ import { GeminiProvider } from './providers/GeminiProvider';
 import { GroqProvider } from './providers/GroqProvider';
 
 import { fetchRelatedPapers } from '../enrichment/related';
-import { searchGithubImplementations } from '../enrichment/github';
+import { findImplementations } from '../enrichment/github';
 import { groundResult } from './grounding';
 import { describeProviderError, ProviderError, ProviderFailure, toProviderError } from './providerError';
 
@@ -44,13 +44,15 @@ export async function generateResearchDossier(
 
   // 1. Research retrieval (scholarly papers & code implementations)
   console.log('>> [Pipeline] Running external retrieval for related literature and code...');
+  let codeUnchecked = false;
   const [relatedPapers, implementations] = await Promise.all([
     fetchRelatedPapers(paper.title, paper.doi, paper.authors).catch((err) => {
       console.error('Related papers retrieval failed:', err);
       return [];
     }),
-    searchGithubImplementations(paper.title).catch((err) => {
+    findImplementations(paper).catch((err) => {
       console.error('GitHub implementations retrieval failed:', err);
+      codeUnchecked = true;
       return [];
     }),
   ]);
@@ -66,9 +68,10 @@ export async function generateResearchDossier(
       relatedPapers,
       implementations
     );
-    const grounded = groundResult(result, paper);
+    // The links were found and checked before the model ran, so it does not choose among them.
+    const grounded = groundResult({ ...result, implementations }, paper);
     if (!grounded) throw new ProviderError('invalid_output');
-    return { status: 'generated', result: grounded };
+    return { status: 'generated', result: codeUnchecked ? { ...grounded, codeUnchecked } : grounded };
   } catch (error) {
     const failure = toProviderError(error);
     return { status: 'metadata_only', reason: failure.reason, message: describeProviderError(failure) };

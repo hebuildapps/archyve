@@ -34,8 +34,12 @@ export const ResearchResultSchema = z.object({
       url: z.string().url(),
       type: z.enum(['github', 'official', 'dataset', 'other']),
       stars: z.number().nullable().optional(),
+      /** Why this link is shown: the paper's own sentence, or what the repository says. */
+      evidence: z.string().optional(),
     })
   ).default([]),
+  /** True when the code search did not answer, so an empty list does not mean there is no code. */
+  codeUnchecked: z.boolean().optional(),
   sources: z.array(SourceSchema).default([]),
 });
 
