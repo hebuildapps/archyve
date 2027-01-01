@@ -6,6 +6,7 @@ import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { ResearchResult, NormalizedPaper } from '@archyve/shared';
 import { keyStore } from '@/lib/security/AIKeyStore';
 import { supabaseClient } from '@/lib/db/supabaseClient';
+import { rememberOpenedPaper } from '@/lib/db/openedPapers';
 import { openAccessOf } from '@/lib/enrichment/openAccess';
 import { ResearchHeader } from '@/components/research/ResearchHeader';
 import { PaperStatusLine } from '@/components/research/PaperStatusLine';
@@ -100,6 +101,12 @@ export default function ResearchDossierPage() {
   ]);
 
   // Decode URL from segment params
+  const paperLink = paper?.url;
+  const isReady = Boolean(result);
+  useEffect(() => {
+    if (paperLink) rememberOpenedPaper(paperLink).catch(() => {});
+  }, [paperLink, isReady]);
+
   useEffect(() => {
     if (!params?.paperUrl) return;
     const parts = Array.isArray(params.paperUrl) ? params.paperUrl : [params.paperUrl];

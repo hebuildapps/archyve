@@ -4,6 +4,7 @@ export const dynamic = 'force-dynamic';
 import Link from 'next/link';
 import React, { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { listOpenedPapers } from '@/lib/db/openedPapers';
 import { supabaseClient } from '@/lib/db/supabaseClient';
 import { readPaperLink } from '@/lib/utils/paperLink';
 import {
@@ -96,31 +97,12 @@ export default function Home() {
     };
   }, []);
 
-  // Fetch recent papers from public corpus
   const fetchRecentHistory = async () => {
     setLoadingRecent(true);
     try {
-      // 1. Fetch from server API route (bypasses browser RLS issues securely)
-      const res = await fetch('/api/research/recent');
-      if (res.ok) {
-        const json = await res.json();
-        if (Array.isArray(json.papers)) {
-          setRecentPapers(json.papers);
-          return;
-        }
-      }
-
-      // 2. Fallback to client-side Supabase query
-      const { data, error } = await supabaseClient
-        .from('papers')
-        .select('id, title, publisher, publication_year, url, updated_at, abstract, authors, doi, venue, confidence_score, publisher_id')
-        .order('updated_at', { ascending: false })
-        .limit(10);
-
-      if (error) throw error;
-      setRecentPapers(data || []);
+      setRecentPapers(await listOpenedPapers());
     } catch (err) {
-      console.warn('Recent papers query error:', err);
+      console.warn('Your papers could not be loaded:', err);
     } finally {
       setLoadingRecent(false);
     }
@@ -273,7 +255,7 @@ export default function Home() {
               <div className="flex items-center gap-2 text-brand-primary">
                 <History className="w-4 h-4 text-brand-primary" />
                 <h2 className="text-xs font-mono uppercase tracking-wider font-semibold">
-                  Recently added papers
+                  Your workspace
                 </h2>
               </div>
             </div>
@@ -314,7 +296,7 @@ export default function Home() {
               </div>
             ) : (
               <p className="text-xs text-muted-foreground font-mono leading-relaxed">
-                No papers yet. Paste a link above to add the first.
+                Papers you open will wait for you here.
               </p>
             )}
           </div>
