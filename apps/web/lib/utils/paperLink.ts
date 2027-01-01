@@ -1,4 +1,4 @@
-import { bareDoi } from './doi';
+import { arxivIdFromDoi, bareDoi } from './doi';
 
 const ARXIV_ID = /^(?:\d{4}\.\d{4,5}|[a-z-]+(?:\.[a-z]{2})?\/\d{7})(?:v\d+)?$/i;
 // These have their own adapters, which read more from the link than a DOI.
@@ -7,7 +7,11 @@ const OWN_ADAPTER = /(?:^|\.)(?:ieeexplore\.ieee\.org|link\.springer\.com|scienc
 const AFTER_DOI = /(?:\/(?:full|fulltext|pdf|epdf|abstract|html|meta|references|figures))+\/?$/i;
 
 const arxiv = (id: string) => `https://arxiv.org/abs/${id}`;
-const doiLink = (doi: string) => `https://doi.org/${doi.split('/').map(encodeURIComponent).join('/')}`;
+/** One address per DOI, however it was typed. An arXiv DOI becomes the arXiv page, which papers are saved under. */
+const doiLink = (doi: string) => {
+  const arxivId = arxivIdFromDoi(doi);
+  return arxivId && ARXIV_ID.test(arxivId) ? arxiv(arxivId) : `https://doi.org/${doi.toLowerCase().split('/').map(encodeURIComponent).join('/')}`;
+};
 
 /** The DOI written somewhere in a link, without what the publisher's site adds around it. */
 export function doiInLink(link: URL): string | null {

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { PubMedAdapter } from '../lib/adapters/PubMedAdapter';
 import { getAdapterForUrl } from '../lib/adapters';
+import { doiPattern } from '../lib/db/supabase';
 import { readPaperLink } from '../lib/utils/paperLink';
 
 const same = (cases: [string, string][]) => { for (const [input, expected] of cases) assert.equal(readPaperLink(input), expected, input); };
@@ -24,7 +25,7 @@ test('the DOI is read from a publisher link, without what the site adds', () => 
   ['https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0115722', 'https://doi.org/10.1371/journal.pone.0115722'],
   ['https://www.biorxiv.org/content/10.1101/2024.10.18.619098v1.full.pdf', 'https://doi.org/10.1101/2024.10.18.619098'],
   ['https://www.nature.com/articles/s41598-018-27268-6.pdf', 'https://doi.org/10.1038/s41598-018-27268-6'],
-  ['https://pubs.rsc.org/en/content/articlelanding/2020/qm/d0qm00824a', 'https://doi.org/10.1039/D0QM00824A'],
+  ['https://pubs.rsc.org/en/content/articlelanding/2020/qm/d0qm00824a', 'https://doi.org/10.1039/d0qm00824a'],
 ]));
 
 test('library proxies lead to the publisher, and never to the library', () => same([
@@ -55,4 +56,15 @@ test('text and unsafe links do not become a lookup', () => {
   const started = performance.now();
   for (const text of [`https://x.test/${'10.1234/'.repeat(5000)}`, '.'.repeat(50_000), `https://${'a-'.repeat(20_000)}com.b.c/`]) readPaperLink(text);
   assert.ok(performance.now() - started < 500);
+});
+
+test('one paper has one address, whatever letter case its DOI was typed in', () => same([
+  ['https://doi.org/10.48550/arXiv.1706.03762', 'https://arxiv.org/abs/1706.03762'],
+  ['10.48550/ARXIV.1706.03762', 'https://arxiv.org/abs/1706.03762'],
+  ['https://elifesciences.org/articles/12345', 'https://doi.org/10.7554/elife.12345'],
+  ['10.7554/eLife.12345', 'https://doi.org/10.7554/elife.12345'],
+]));
+
+test('a saved DOI is matched in any letter case, and its signs are not wildcards', () => {
+  assert.equal(doiPattern('10.1007/978-3_16%2'), '10.1007/978-3\\_16\\%2');
 });
