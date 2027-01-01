@@ -443,7 +443,7 @@ function SettingsContent() {
             ) : (
               <div className="space-y-2">
                 <p className="text-[11px] text-muted-foreground leading-relaxed">
-                  Anonymous session. Sign in to save history.
+                  You are not signed in. Reading works without an account.
                 </p>
                 <button
                   onClick={() => router.push('/login')}
@@ -497,7 +497,7 @@ function SettingsContent() {
                         Select AI Provider
                       </h3>
                       <p className="text-xs text-foreground/80 mt-0.5">
-                        Choose your LLM provider for synthesis, validation, and paper dossier generation.
+                        Choose the AI service that writes summaries and answers questions.
                       </p>
                     </div>
 
@@ -588,6 +588,15 @@ function SettingsContent() {
                         placeholder={provider === 'groq' ? 'gsk_...' : 'AIzaSy...'}
                         className="w-full px-3.5 py-2.5 rounded-xl border border-border bg-card text-sm text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus:border-brand-primary font-mono text-xs shadow-xs"
                       />
+                      <p className="text-xs text-muted-foreground leading-relaxed">
+                        A key is a password that lets Archyve use your own AI account. Both services have a free tier.{' '}
+                        <a
+                          href={provider === 'groq' ? 'https://console.groq.com/keys' : 'https://aistudio.google.com/apikey'}
+                          target="_blank" rel="noopener noreferrer" className="text-brand-primary underline underline-offset-2"
+                        >
+                          {provider === 'groq' ? 'Create a Groq key' : 'Create a Gemini key'}
+                        </a>, then paste it here.
+                      </p>
                     </div>
                   </div>
 
@@ -793,7 +802,7 @@ function SettingsContent() {
                 ) : (
                   <div className="p-6 rounded-2xl border border-border bg-card-muted/40 space-y-4 text-center">
                     <p className="text-xs text-muted-foreground leading-relaxed max-w-sm mx-auto">
-                      You are currently anonymous. Signing in enables cross-device workspace history and generation persistence.
+                      You are not signed in. An account lets you add an AI summary to a paper that has none yet.
                     </p>
                     <button
                       onClick={() => router.push('/login')}
