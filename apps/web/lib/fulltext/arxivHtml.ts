@@ -1,3 +1,4 @@
+import { splitSentences } from '../ai/grounding';
 import { decodeHtmlEntities } from '../utils/metaExtractor';
 
 export interface Passage {
@@ -8,6 +9,8 @@ export interface Passage {
   text: string;
   /** Web addresses the text links to. */
   links: string[];
+  /** The sentence each of those links is in. */
+  linkSentences?: Record<string, string>;
 }
 
 export interface PaperText {
@@ -45,6 +48,27 @@ function readable(html: string): string {
 
 const linksIn = (html: string) => [...new Set([...html.matchAll(/\bhref="(https?:\/\/[^"<>]{1,2000})"/g)].map((link) => decodeHtmlEntities(link[1])))];
 
+/** The sentence that holds each link. A mark after the linked words shows where the link was, and is then removed. */
+function sentencesOfLinks(html: string, links: string[]): Record<string, string> {
+  let current = -1;
+  const marked = html.replace(/[\uE000\uE001]/g, '').replace(/<a\b[^<>]*>|<\/a>/g, (tag) => {
+    if (tag !== '</a>') {
+      current = links.indexOf(linksIn(tag)[0]);
+      return '';
+    }
+    const mark = current === -1 ? '' : `\uE000${current}\uE001`;
+    current = -1;
+    return mark;
+  });
+  const sentences: Record<string, string> = {};
+  for (const sentence of splitSentences(readable(marked))) {
+    for (const [, index] of sentence.matchAll(/\uE000(\d+)\uE001/g)) {
+      sentences[links[Number(index)]] ??= sentence.replace(/\uE000\d+\uE001/g, '').replace(/ ([.,;:)])/g, '$1').trim();
+    }
+  }
+  return sentences;
+}
+
 /** Splits an arXiv HTML page into paragraphs with their section and position. Reference lists are left out. */
 export function parseArxivHtml(html: string, url: string): PaperText {
   const passages: Passage[] = [];
@@ -79,7 +103,10 @@ export function parseArxivHtml(html: string, url: string): PaperText {
     const inner = body.slice(start, end);
     const text = readable(inner);
     if (heading) section = text.slice(0, 160);
-    else if (text.length >= 20) passages.push({ section, anchor, text, links: linksIn(inner) });
+    else if (text.length >= 20) {
+      const links = linksIn(inner);
+      passages.push({ section, anchor, text, links, ...(links.length > 0 ? { linkSentences: sentencesOfLinks(inner, links) } : {}) });
+    }
   }
   return { url, passages, titleLinks: linksIn(title) };
 }

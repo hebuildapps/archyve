@@ -25,10 +25,10 @@ export interface CachedPaperData {
   result: ResearchResult;
 }
 
-// Version away from keys that conflated numeric publisher IDs and stripped DOI punctuation.
+// Version away from entries saved before claims and code links were checked against the paper.
 export function getCacheKey(identifier: string, namespace: string): string {
   const value = namespace === 'doi' ? bareDoi(identifier) ?? identifier.trim().toLowerCase() : identifier;
-  return `paper:v2:${namespace}:${encodeURIComponent(value)}`;
+  return `paper:v3:${namespace}:${encodeURIComponent(value)}`;
 }
 
 export async function getCachedResult(key: string): Promise<CachedPaperData | null> {

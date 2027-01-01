@@ -69,3 +69,15 @@ test('hostile pages are read quickly', () => {
   }
   assert.ok(performance.now() - started < 3000);
 });
+
+test('the quote is the sentence that holds the link, not another one in the paragraph', () => {
+  const html = p(`As discussed, our data is available from Common Crawl. Examples can be found in the <a href="https://github.com/openai/gpt-3">release repository</a>. We thank everyone.`);
+  assert.deepEqual(findStatedCode(parseArxivHtml(html, 'x')).map(({ sentence }) => sentence), ['Examples can be found in the release repository.']);
+  const named = p(`Our data is available from Common Crawl. We compared with <a href="https://github.com/other/tool">a tool</a>.`);
+  assert.deepEqual(findStatedCode(parseArxivHtml(named, 'x')), [], 'an offer elsewhere in the paragraph does not count');
+});
+
+test('code that the authors built on is not called theirs', () => {
+  const html = p('Our implementation is based on the open-sourced PyTorch implementation in <a href="https://github.com/csrhddlam/axial-deeplab">https://github.com/csrhddlam/axial-deeplab</a>.');
+  assert.deepEqual(findStatedCode(parseArxivHtml(html, 'x')), []);
+});
