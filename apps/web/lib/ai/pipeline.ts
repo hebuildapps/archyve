@@ -1,3 +1,4 @@
+import { plainText } from './grounding';
 import { NormalizedPaper, ResearchResult } from '@archyve/shared';
 import { OpenAccessResult } from '../enrichment/unpaywall';
 import { GeminiProvider } from './providers/GeminiProvider';
@@ -26,7 +27,7 @@ export async function generateResearchDossier(
   model?: string | null
 ): Promise<DossierOutcome> {
   // A paper record is useful on its own. Never manufacture the fields of a reading assessment.
-  const abstract = paper.abstract?.replace(/<\/?[a-z][^>]*>/gi, ' ').trim();
+  const abstract = plainText(paper.abstract);
   if (!abstract || /^(n\/a|no abstract( available)?|abstract unavailable|not available)\.?$/i.test(abstract)) {
     return {
       status: 'metadata_only',

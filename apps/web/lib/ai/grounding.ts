@@ -1,4 +1,5 @@
 import type { NormalizedPaper, ResearchResult } from '@archyve/shared';
+import { decodeHtmlEntities } from '../utils/metaExtractor';
 
 const STOP_WORDS = new Set(('about abstract across also among approach authors based been between both from have into more ' +
   'most novel paper present presents propose proposed proposes provide provides research result results show shows study ' +
@@ -14,7 +15,7 @@ const ABBREVIATION = /(?:\b(?:et al|e\.g|i\.e|approx|figs?|eqs?|sec|refs?|nos?|v
 const LIST_MARKER = /^\s*(?:\(?\d{1,2}[.)]|[-•*])\s+/;
 
 export function plainText(value?: string | null): string {
-  return value?.replace(/<\/?[a-z][^>]*>/gi, ' ').replace(/\s+/g, ' ').trim() ?? '';
+  return decodeHtmlEntities(value?.replace(/<\/?[a-z][^<>]*>/gi, ' ') ?? '').replace(/\s+/g, ' ').trim();
 }
 
 export function splitSentences(text: string): string[] {
@@ -87,6 +88,22 @@ export function unsupportedNumbers(text: string, source: string): number[] {
   return missing;
 }
 
+// Short forms that need no source: they name a field, a file type or a place, not a finding.
+const COMMON_NAMES = new Set(['AI', 'ML', 'DNA', 'RNA', 'US', 'USA', 'UK', 'EU', 'UN', 'PDF', 'API', 'PHD', 'DOI']);
+
+/**
+ * Names such as ELMo, GPT-4 or IARC that the source does not contain. They come from the model's memory,
+ * so nothing here can say whether they are right. A short form is fine when its words are in the source.
+ */
+export function unsupportedNames(text: string, source: string): string[] {
+  const known = digits(source).toLowerCase();
+  const initials = (known.match(/[\p{L}]+/gu) ?? []).map((word) => word[0]).join('');
+  return (digits(text).match(/(?<![\p{L}\d])[\p{L}\d]*\p{Lu}[\p{L}\d]*\p{Lu}[\p{L}\d]*/gu) ?? [])
+    .map((name) => name.replace(/(?<=\p{Lu})s$/u, ''))
+    .filter((name) => !/^[IVX]+$/.test(name) && !COMMON_NAMES.has(name.toUpperCase()) && !known.includes(name.toLowerCase())
+      && !(name.length > 2 && initials.includes(name.toLowerCase())));
+}
+
 const DOUBT = /\b(?:not|no|nor|never|unknown|unclear|whether|fails?|failed|cannot|lacks?|without|however|although)\b/i;
 
 /**
@@ -124,12 +141,13 @@ export function verifyQuote(quote: string | undefined, claim: string, abstract?:
 }
 
 /**
- * Removes statements whose measurements are not in the paper's own record. Returns null when nothing
+ * Removes statements with measurements or names that are not in the paper's own record. Returns null when nothing
  * usable is left, so the caller can report that instead of showing an unsupported assessment.
  */
 export function groundResult(result: ResearchResult, paper: NormalizedPaper): ResearchResult | null {
   const source = [paper.title, plainText(paper.abstract), paper.venue].join('. ');
-  const supported = (text: string) => unsupportedNumbers(text, source).length === 0;
+  const names = [source, paper.publisher, ...paper.authors, ...result.relatedPapers.map(({ title }) => title)].join('. ');
+  const supported = (text: string) => unsupportedNumbers(text, source).length === 0 && unsupportedNames(text, names).length === 0;
   const keep = (text: string) => splitSentences(text).filter(supported).join(' ');
 
   const summary = keep(result.summary);
@@ -142,7 +160,7 @@ export function groundResult(result: ResearchResult, paper: NormalizedPaper): Re
   const keyContributions = contributions.map(({ claim }) => claim);
   const contributionEvidence = contributions.map(({ claim, quote }) =>
     verifyQuote(quote, claim, paper.abstract) ?? findPassage(claim, paper.abstract) ?? '');
-  if (!summary || !explanation || keyContributions.length === 0) return null;
+  if (!summary || keyContributions.length === 0) return null;
   return {
     ...result,
     summary,
