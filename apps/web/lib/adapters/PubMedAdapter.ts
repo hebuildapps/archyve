@@ -54,7 +54,9 @@ export class PubMedAdapter implements PublisherAdapter {
       }
 
       // 2. PubMed URLs: pubmed.ncbi.nlm.nih.gov/42492356 or /pubmed/42492356
-      const pubmedMatch = path.match(/\/(?:pubmed\/)?(\d+)/i);
+      // Other numbers on these sites belong to journals and searches, not to papers.
+      const pubmedMatch = host === 'pubmed.ncbi.nlm.nih.gov' ? path.match(/^\/(?:pubmed\/)?(\d{1,9})(?:\/|$)/)
+        : path.match(/^\/pubmed\/(\d{1,9})(?:\/|$)/i);
       if (pubmedMatch) {
         return {
           publisherId: pubmedMatch[1],

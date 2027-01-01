@@ -101,6 +101,10 @@ export default function ResearchDossierPage() {
     const parts = Array.isArray(params.paperUrl) ? params.paperUrl : [params.paperUrl];
     let decodedUrl = parts.map(decodeURIComponent).join('/');
     decodedUrl = decodedUrl.replace(/^(https?:)\/([^\/])/, '$1//$2');
+    // When someone types archyve.xyz/ in front of a link, the browser splits off everything after "?".
+    const rest = new URLSearchParams(window.location.search);
+    rest.delete('trigger');
+    if (rest.size > 0 && !decodedUrl.includes('?')) decodedUrl += `?${rest}`;
     setPaperUrl(decodedUrl);
   }, [params]);
 

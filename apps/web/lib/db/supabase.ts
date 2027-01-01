@@ -28,6 +28,9 @@ export interface StoredPaperData {
   result: ResearchResult;
 }
 
+/** A search pattern that matches one DOI in any letter case. Signs that stand for "anything" are taken literally. */
+export const doiPattern = (doi: string) => doi.replace(/[\\%_]/g, '\\$&').replace(/\*/g, '_');
+
 /**
  * Retrieve a stored paper and its research dossier by URL or DOI.
  */
@@ -35,8 +38,9 @@ export async function getStoredPaper(url: string, doi?: string | null): Promise<
   if (!supabase) return null;
 
   try {
-    const findBy = (column: 'doi' | 'url', value: string) =>
-      supabase
+    // DOIs have no letter case, but older rows keep the publisher's spelling.
+    const findBy = (column: 'doi' | 'url', value: string) => {
+      const rows = supabase!
         .from('papers')
         .select(`
         *,
@@ -44,9 +48,10 @@ export async function getStoredPaper(url: string, doi?: string | null): Promise<
           *,
           sources (*)
         )
-      `)
-        .eq(column, value)
-        .maybeSingle();
+      `);
+      return (column === 'doi' ? rows.ilike('doi', doiPattern(value)).order('updated_at', { ascending: false }) : rows.eq('url', value))
+        .limit(1).maybeSingle();
+    };
 
     // Search by DOI first (preferred), then by URL. The stored DOI can differ from the one
     // derived from the URL (e.g. an arXiv paper saved under its journal DOI).
@@ -150,6 +155,13 @@ export async function storePaperResult(
       confidence_score: paper.confidenceScore,
       updated_at: new Date().toISOString(),
     };
+
+    // The same paper may be saved under another link. A second row with its DOI is refused, so update that one.
+    if (paper.doi) {
+      const { data: same } = await supabase.from('papers').select('url').ilike('doi', doiPattern(paper.doi))
+        .order('updated_at', { ascending: false }).limit(1).maybeSingle();
+      if (same) paperPayload.url = same.url;
+    }
 
     // Upsert using URL as the unique constraint
     const { data: paperData, error: paperError } = await supabase
