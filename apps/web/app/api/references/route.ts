@@ -9,6 +9,8 @@ export const maxDuration = 180;
 const CHECKS_PER_HOUR = 10;
 const MAX_CHARACTERS = 400_000;
 const MAX_REFERENCES = 300;
+/** Leaves time to send what is known before the server stops the request at `maxDuration`. */
+const ANSWER_WITHIN = 165;
 
 const fail = (error: string, status: number) => NextResponse.json({ error }, { status });
 
@@ -36,7 +38,10 @@ export async function POST(req: NextRequest) {
       const send = (event: object) => { if (open) controller.enqueue(encoder.encode(JSON.stringify(event) + '\n')); };
       try {
         send({ type: 'progress', done: 0, total: 0 });
-        const checked = await checkReferences(references, (done, total) => send({ type: 'progress', done, total }));
+        const started = Date.now();
+        // Nobody is waiting once the reader has left, so the rest of the work is skipped.
+        const secondsLeft = () => (open ? ANSWER_WITHIN - (Date.now() - started) / 1000 : 0);
+        const checked = await checkReferences(references, (done, total) => send({ type: 'progress', done, total }), secondsLeft);
         send({ type: 'result', references: checked });
       } catch (error) {
         console.error('Reference check failed:', error instanceof Error ? error.name : 'unknown');

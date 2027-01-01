@@ -20,6 +20,7 @@ function FindingText({ finding }: { finding: Finding }) {
     case 'not_checked': return (
       <>{{
         limit: 'Not searched, because this list has too many references without a DOI.',
+        time: 'Not searched, because the registries were slow. Check this reference again on its own.',
         unavailable: 'Could not be checked, because a registry did not respond.',
         not_listed: 'The DOI exists, but Crossref and OpenAlex do not list it, so it could not be checked.',
       }[finding.why]}</>
@@ -178,8 +179,10 @@ export function ReferenceChecker() {
               <p className="text-sm leading-relaxed max-w-md">
                 {groups.attention.length > 0
                   ? `${groups.attention.length} of ${references.length} references need your attention.`
-                  : `None of the ${references.length} references has a known problem.`}
-                {groups.unchecked.length > 0 && ` ${groups.unchecked.length} could not be fully checked.`}
+                  : groups.unchecked.length === references.length
+                    ? 'None of these references could be fully checked.'
+                    : `No known problem was found in ${references.length - groups.unchecked.length} of ${references.length} references.`}
+                {groups.unchecked.length > 0 && groups.unchecked.length < references.length && ` ${groups.unchecked.length} could not be fully checked.`}
               </p>
               {isBibtex(checkedText) && (
                 <button type="button" onClick={download} className="btn-ghost">Download checked .bib</button>

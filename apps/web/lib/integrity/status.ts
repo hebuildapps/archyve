@@ -98,9 +98,9 @@ const servedAt = (response: Response) => {
 
 /**
  * Looks up many DOIs in a few requests. A registry that fails is reported as "unavailable", never as
- * a clean result.
+ * a clean result, and so is one that `isOver` left no time for.
  */
-export async function fetchStatuses(dois: string[], cache: RequestInit = {}): Promise<Map<string, PaperStatus>> {
+export async function fetchStatuses(dois: string[], cache: RequestInit = {}, isOver = () => false): Promise<Map<string, PaperStatus>> {
   const wanted = [...new Set(dois.map(bareDoi).filter((doi): doi is string => Boolean(doi)))];
   const statuses = new Map<string, PaperStatus>(wanted.map((doi) => [doi, {
     doi, title: null, authors: [], crossref: 'unavailable', openalex: 'unavailable', notices: [],
@@ -128,6 +128,7 @@ export async function fetchStatuses(dois: string[], cache: RequestInit = {}): Pr
     const alone = registered.length === 1;
     const single = registered.filter((doi) => alone || doi.includes(','));
     for (const batch of chunks(alone ? [] : registered.filter((doi) => !doi.includes(',')))) {
+      if (isOver()) break;
       const filter = batch.map((doi) => `doi:${encodeURIComponent(doi)}`).join(',');
       try {
         const response = await registryFetch(`https://api.crossref.org/works?rows=${BATCH}&select=DOI,title,author,type,updated-by&filter=${filter}`, cache);
@@ -141,6 +142,7 @@ export async function fetchStatuses(dois: string[], cache: RequestInit = {}): Pr
     }
     // Ask again before saying a DOI is not listed: an unusual character can break the batch filter.
     for (const doi of single.slice(0, MAX_SINGLE_LOOKUPS)) {
+      if (isOver()) break;
       try {
         const response = await registryFetch(`https://api.crossref.org/works/${encodeURIComponent(doi)}`, cache);
         if (response.status === 404) statuses.get(doi)!.crossref = 'not_listed';
@@ -186,6 +188,7 @@ export async function fetchStatuses(dois: string[], cache: RequestInit = {}): Pr
       return;
     }
     for (const batch of chunks(wanted)) {
+      if (isOver()) break;
       const usable = batch.filter((doi) => !/[|,]/.test(doi));
       const filter = usable.map(encodeURIComponent).join('|');
       if (!filter) continue;

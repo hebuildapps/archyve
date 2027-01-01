@@ -18,7 +18,7 @@ export interface Reference {
 }
 
 const ARXIV_ID = /(?:arxiv[:./\s]*(?:org\/(?:abs|pdf|html)\/)?|^)((?:\d{4}\.\d{4,5})|(?:[a-z-]+(?:\.[a-z]{2})?\/\d{7}))(?:v\d+)?/i;
-const DOI = /\b10\.\d{4,9}\/[^\s"<>{}]+/i;
+const DOI = /\b10\.\d{4,9}\/[^\s"{}]{1,300}/i;
 
 /** Readable text from a BibTeX value: accents and commands lose their markup but keep their letters. */
 export function plainBibText(value: string): string {
@@ -31,14 +31,25 @@ export function plainBibText(value: string): string {
 }
 
 function findDoi(value: string | undefined): string | null {
-  // Links often carry the DOI in encoded form, such as %28 for a bracket.
-  const decoded = value?.replace(/%(?:2[0-9a-f]|3[a-f]|5[bdf])/gi, decodeURIComponent);
-  const match = decoded?.match(DOI)?.[0].replace(/[.,;:]+$/, '');
+  const plain = value
+    // Links often carry the DOI in encoded form, such as %28 for a bracket.
+    ?.replace(/%(?:2[0-9a-f]|3[a-f]|5[bdf])/gi, decodeURIComponent)
+    // Older Wiley DOIs hold "<" and ">", which LaTeX files write in several ways. HTML tags are not part of a DOI.
+    .replace(/\{\\textless\s*\}|\\textless(?:\{\}|\s)?|\$<\$|&lt;/g, '<').replace(/\{\\textgreater\s*\}|\\textgreater(?:\{\}|\s)?|\$>\$|&gt;/g, '>')
+    .replace(/<\/[a-z][a-z0-9]{0,20}>/gi, ' ')
+    .replace(/\{\\_\}|\$\\?_\$|\\_/g, '_');
+  const match = plain?.match(DOI)?.[0];
   if (!match) return null;
-  // A closing bracket belongs to the DOI only when it was opened inside it.
-  const count = (char: string) => match.split(char).length;
-  const balanced = match.endsWith(')') && count(')') > count('(') ? match.slice(0, -1) : match;
-  return bareDoi(balanced.replace(/\\_/g, '_'));
+  // Closing punctuation belongs to the sentence. A bracket belongs to the DOI only when it was opened inside it.
+  let end = match.length;
+  for (; end > 0; end--) {
+    const kept = match.slice(0, end);
+    const last = kept.at(-1)!;
+    const count = (char: string) => kept.split(char).length;
+    const extra = '.,;:'.includes(last) || (last === ')' && count(')') > count('(')) || (last === '>' && count('>') > count('<'));
+    if (!extra) break;
+  }
+  return bareDoi(match.slice(0, end));
 }
 
 const findArxiv = (value: string | undefined) => value?.trim().match(ARXIV_ID)?.[1].toLowerCase() ?? null;

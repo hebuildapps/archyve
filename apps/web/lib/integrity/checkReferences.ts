@@ -11,7 +11,7 @@ export type Finding =
   | { kind: 'no_record' }
   /** Several records share this title and author, so choosing one would be a guess. */
   | { kind: 'ambiguous' }
-  | { kind: 'not_checked'; why: 'limit' | 'unavailable' | 'not_listed' }
+  | { kind: 'not_checked'; why: 'limit' | 'time' | 'unavailable' | 'not_listed' }
   | { kind: 'published'; venue: string; url: string; doi: string | null; retracted: boolean };
 
 export interface CheckedReference {
@@ -24,6 +24,9 @@ export interface CheckedReference {
 
 /** Title searches run one at a time, so their number decides how long a check takes. */
 export const MAX_SEARCHES = 60;
+
+/** How many DOIs are looked up at doi.org at once. */
+const AT_ONCE = 5;
 
 type Match = { doi: string; title: string; venue: string | null; type: string };
 
@@ -77,12 +80,14 @@ async function doiExists(doi: string): Promise<boolean | null> {
 export async function checkReferences(
   references: Reference[],
   onProgress: (done: number, total: number) => void = () => {},
+  /** Seconds left before the answer is due. Whatever has not been checked by then is reported as not checked. */
+  secondsLeft: () => number = () => Infinity,
 ): Promise<CheckedReference[]> {
   const findings = new Map<Reference, Finding[]>(references.map((reference) => [reference, []]));
   const dois = new Map<Reference, string>();
   for (const reference of references) if (reference.doi) dois.set(reference, reference.doi);
 
-  const statuses = await fetchStatuses([...dois.values()]);
+  const statuses = await fetchStatuses([...dois.values()], {}, () => secondsLeft() < 60);
 
   // 1. References without a DOI, then preprints that OpenAlex does not link to a published version.
   const missing = references.filter((reference) => !reference.doi);
@@ -94,18 +99,18 @@ export async function checkReferences(
   let done = 0;
   onProgress(done, total);
   for (const reference of missing) {
-    const found = done < MAX_SEARCHES ? await search(reference) : 'limit';
-    if (found === 'limit' || found === 'unavailable') findings.get(reference)!.push({ kind: 'not_checked', why: found });
+    const found = done >= MAX_SEARCHES ? 'limit' : secondsLeft() < 45 ? 'time' : await search(reference);
+    if (found === 'limit' || found === 'time' || found === 'unavailable') findings.get(reference)!.push({ kind: 'not_checked', why: found });
     else if (!found) findings.get(reference)!.push({ kind: 'no_record' });
     else if (found === 'ambiguous') findings.get(reference)!.push({ kind: 'ambiguous' });
     else {
       dois.set(reference, found.doi);
       findings.get(reference)!.push({ kind: 'found_doi', doi: found.doi, title: found.title });
     }
-    if (found !== 'limit') onProgress(++done, total);
+    if (found !== 'limit' && found !== 'time') onProgress(++done, total);
   }
   for (const reference of preprints) {
-    if (done >= MAX_SEARCHES) break;
+    if (done >= MAX_SEARCHES || secondsLeft() < 45) break;
     const status = statuses.get(reference.doi!)!;
     const found = await search({ ...reference, title: reference.title ?? status.title, author: reference.author ?? status.authors[0] ?? null }, true);
     if (found && typeof found === 'object' && found.doi !== reference.doi) {
@@ -116,9 +121,19 @@ export async function checkReferences(
 
   // 2. A DOI found by title needs the same retraction check as one that was in the list.
   const found = [...dois.values()].filter((doi) => !statuses.has(doi));
-  if (found.length > 0) for (const [doi, status] of await fetchStatuses(found)) statuses.set(doi, status);
+  if (found.length > 0) for (const [doi, status] of await fetchStatuses(found, {}, () => secondsLeft() < 20)) statuses.set(doi, status);
 
-  return Promise.all(references.map(async (reference) => {
+  // 3. A DOI that neither registry lists can still be real.
+  const unlisted = references.filter((reference) => {
+    const status = reference.doi ? statuses.get(reference.doi) : null;
+    return status?.crossref === 'not_listed' && status.openalex === 'not_listed';
+  });
+  const exists = new Map<Reference, boolean | null>();
+  for (let i = 0; i < unlisted.length && secondsLeft() > 15; i += AT_ONCE) {
+    await Promise.all(unlisted.slice(i, i + AT_ONCE).map(async (reference) => exists.set(reference, await doiExists(reference.doi!))));
+  }
+
+  return references.map((reference) => {
     const doi = dois.get(reference) ?? null;
     const status = doi ? statuses.get(doi) ?? null : null;
     const own = findings.get(reference)!;
@@ -127,13 +142,13 @@ export async function checkReferences(
         own.unshift({ kind: 'other_paper', title: status.title });
       }
       if (status.crossref === 'not_listed' && status.openalex === 'not_listed') {
-        const exists = await doiExists(reference.doi);
-        own.push(exists === false ? { kind: 'unknown_doi' } : { kind: 'not_checked', why: exists ? 'not_listed' : 'unavailable' });
+        const real = exists.get(reference);
+        own.push(real === false ? { kind: 'unknown_doi' } : { kind: 'not_checked', why: real ? 'not_listed' : 'unavailable' });
       } else if (status.crossref !== 'checked' && status.openalex !== 'checked') {
         own.push({ kind: 'not_checked', why: 'unavailable' });
       }
       if (status.published) own.push({ kind: 'published', ...status.published });
     }
     return { key: reference.key, title: reference.title ?? status?.title ?? (reference.text || null), doi, status, findings: own };
-  }));
+  });
 }

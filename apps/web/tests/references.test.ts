@@ -56,8 +56,12 @@ function crossref(t: TestContext, works: Work[], options: { searchFails?: boolea
     const url = decodeURIComponent(input);
     if (url.includes('query.bibliographic')) return options.searchFails ? new Response('', { status: 503 }) : Response.json({ message: { items: works } });
     if (url.includes('crossref.org/works?')) return Response.json({ message: { items: works.filter(({ DOI }) => url.includes(`doi:${DOI}`)) } });
+    if (url.includes('crossref.org/works/')) {
+      const found = works.find(({ DOI }) => url.endsWith(`/${DOI}`));
+      return found ? Response.json({ message: found }) : new Response('', { status: 404 });
+    }
     if (url.includes('doi.org/api/handles')) return options.handle === 404 ? new Response('', { status: 404 }) : Response.json({ responseCode: 1 });
-    if (url.includes('api.openalex.org')) return options.openalexFails ? new Response('', { status: 500 }) : Response.json({ results: [] });
+    if (url.includes('api.openalex.org')) return options.openalexFails ? new Response('', { status: 500 }) : url.includes('/works/https') ? new Response('', { status: 404 }) : Response.json({ results: [] });
     return new Response('', { status: 404 });
   });
 }
@@ -113,4 +117,34 @@ test('hostile input is parsed quickly', () => {
   const started = performance.now();
   for (const text of ['@article{a,'.repeat(30_000), `@comment{${'{'.repeat(200_000)}`, `@article{a, title={${'{'.repeat(200_000)}`, '10.1000/'.repeat(40_000), '@comment{'.repeat(40_000)]) parseReferences(text);
   assert.ok(performance.now() - started < 3000, `${performance.now() - started}`);
+});
+
+test('a DOI with unusual characters is read whole, however it was written', () => {
+  const wiley = '10.1002/(sici)1097-0258(19971030)16:20<2349::aid-sim667>3.0.co;2-e';
+  for (const written of ['10.1002/(SICI)1097-0258(19971030)16:20<2349::AID-SIM667>3.0.CO;2-E',
+    '10.1002/(SICI)1097-0258(19971030)16:20{\\textless}2349::AID-SIM667{\\textgreater}3.0.CO;2-E',
+    '10.1002/(SICI)1097-0258(19971030)16:20$<$2349::AID-SIM667$>$3.0.CO;2-E',
+    'https://doi.org/10.1002/%28SICI%291097-0258%2819971030%2916:20%3C2349::AID-SIM667%3E3.0.CO;2-E']) {
+    assert.equal(parseReferences(`@article{a, title={T}, doi={${written}}}`)[0].doi, wiley, written);
+  }
+  const book = '10.1007/978-3-319-24574-4_28';
+  for (const written of ['10.1007/978-3-319-24574-4{\\_}28', '10.1007/978-3-319-24574-4\\_28']) assert.equal(parseReferences(`@article{a, title={T}, doi={${written}}}`)[0].doi, book);
+  for (const line of ['See <https://doi.org/10.1038/nature12373>.', '<a href="https://doi.org/10.1038/nature12373">link</a>', '<td>10.1038/nature12373</td>']) assert.equal(parseReferences(line)[0].doi, '10.1038/nature12373', line);
+});
+
+test('a hostile line costs no time', () => {
+  const started = performance.now();
+  parseReferences(`10.1234/${'.'.repeat(399_000)}x`);
+  parseReferences(`10.1234/x${'\\textless'.repeat(40_000)}`);
+  parseReferences('<a '.repeat(130_000));
+  assert.ok(performance.now() - started < 1500, `${Math.round(performance.now() - started)} ms`);
+});
+
+test('when time runs out, the rest is reported as not checked', async (t) => {
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ message: { items: [] }, results: [] }));
+  let searches = 0;
+  const checked = await checkReferences(parseReferences(Array.from({ length: 5 }, (_, i) => `@article{k${i}, title={Some long enough title ${i}}, author={A B}}`).join('\n')),
+    (done) => { searches = done; }, () => (searches < 2 ? 100 : 10));
+  assert.deepEqual(checked.map(({ findings }) => findings[0]), [{ kind: 'no_record' }, { kind: 'no_record' },
+    ...Array.from({ length: 3 }, () => ({ kind: 'not_checked', why: 'time' }))]);
 });
