@@ -4,6 +4,7 @@ export const dynamic = 'force-dynamic';
 import React, { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { supabaseClient } from '@/lib/db/supabaseClient';
+import { readPaperLink } from '@/lib/utils/paperLink';
 import {
   Search,
   BookOpen,
@@ -128,9 +129,9 @@ export default function Home() {
     e.preventDefault();
     setError('');
 
-    const trimmed = urlInput.trim();
+    const trimmed = readPaperLink(urlInput);
     if (!trimmed) {
-      setError('Please paste a paper URL.');
+      setError('Please paste a link or a DOI.');
       return;
     }
 
@@ -138,13 +139,13 @@ export default function Home() {
       new URL(trimmed);
       const adapter = getAdapterForUrl(trimmed);
       if (!adapter) {
-        setError('URL not supported yet. Please paste a link from arXiv, PubMed, IEEE, ScienceDirect, Springer, JSTOR, PMC, or doi.org.');
+        setError('We could not find a paper in this link. Paste its DOI, or a link to the paper on arXiv, PubMed or the publisher’s site.');
         return;
       }
       const pathUrl = encodeURIComponent(trimmed);
       router.push(`/${pathUrl}?trigger=search_bar`);
     } catch {
-      setError('Please enter a valid URL including http:// or https://');
+      setError('Please paste a link or a DOI.');
     }
   };
 

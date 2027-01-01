@@ -14,19 +14,23 @@ import { checkUnpaywallOpenAccess } from '@/lib/enrichment/unpaywall';
 import { findDoiByPublisherId } from '@/lib/enrichment/publisherIds';
 import { trackOutcome } from '@/lib/observability/outcomes';
 import { isPlaceholderTitle, validateAndMergeMetadata } from '@/lib/enrichment/validation';
+import { readPaperLink } from '@/lib/utils/paperLink';
 
 export const dynamic = 'force-dynamic';
+
+const NO_PAPER_IN_LINK = 'We could not find a paper in this link. Paste its DOI, or a link to the paper on arXiv, PubMed or the publisher’s site.';
 
 export async function POST(req: NextRequest) {
   const startTime = Date.now();
   
   try {
     const body = await req.json();
+    if (typeof body?.url === 'string') body.url = readPaperLink(body.url.slice(0, 2000));
     const parseResult = PaperRequestSchema.safeParse(body);
     if (!parseResult.success) {
       trackOutcome(req, 'lookup', 'unknown').update('error', { reason: 'invalid_request' });
       return NextResponse.json(
-        { error: 'Invalid request format', details: parseResult.error.format() },
+        { error: parseResult.error.issues.some(({ path }) => path[0] === 'url') ? NO_PAPER_IN_LINK : 'Invalid request format', details: parseResult.error.format() },
         { status: 400 }
       );
     }
@@ -38,7 +42,7 @@ export async function POST(req: NextRequest) {
     if (!adapter) {
       trackOutcome(req, 'lookup', 'unknown').update('error', { reason: 'unsupported_link' });
       return NextResponse.json(
-        { error: 'Unsupported publisher or domain' },
+        { error: NO_PAPER_IN_LINK },
         { status: 404 }
       );
     }
@@ -151,13 +155,15 @@ export async function POST(req: NextRequest) {
             const hasRecord = adapterPaper.title.trim() && adapterPaper.authors.some(
               author => author.trim() && author !== 'Unknown Author'
             ) && adapterPaper.confidenceScore >= 0.5;
-            const notListed = misses.length > 0 && misses.every((reason) => reason === 'not_listed');
+            const notListed = Boolean(doi) && misses.length > 0 && misses.every((reason) => reason === 'not_listed');
             if (!crossrefData && !openalexData && hasRecord) {
               sendUpdate('metadata_only', 100,
-                notListed
+                !doi
+                  ? 'This record has no DOI that we could find, so Crossref and OpenAlex cannot confirm it. You can still read it at the source.'
+                  : notListed
                   ? 'Crossref and OpenAlex do not list this paper yet, so we could not verify it. New papers can take a few days to appear.'
                   : 'The services we use to verify papers did not respond. Retry in a few minutes to get an AI assessment.',
-                { paper: validatedPaper, reason: notListed ? 'not_listed_yet' : 'registries_unavailable' });
+                { paper: validatedPaper, reason: !doi || notListed ? 'not_listed_yet' : 'registries_unavailable' });
             } else {
               sendUpdate('error', 0, crossrefData || openalexData
                 ? 'The records did not match reliably. Check the title and DOI on the publisher page before retrying.'
