@@ -10,9 +10,9 @@ type Answer = { paper: { title: string | null; url: string; read: 'full_text' | 
 const LINK = 'text-brand-primary underline underline-offset-2';
 
 const verdictText = (verdict: Verdict, read: 'full_text' | 'abstract') => ({
-  supported: 'The paper says this',
-  partly: 'The paper says part of this',
-  differs: 'The paper says something different',
+  supported: 'This passage seems to say so',
+  partly: 'This passage covers part of it',
+  differs: 'This passage may say something different',
   not_found: read === 'abstract' ? 'Not in the abstract' : 'No matching passage found',
   unsure: 'Could not decide',
 })[verdict];
@@ -24,7 +24,6 @@ function Result({ result, read }: { result: ClaimResult; read: 'full_text' | 'ab
       <p className={`mt-2 font-semibold ${result.verdict === 'supported' ? 'text-brand-primary' : 'text-foreground'}`}>
         {verdictText(result.verdict, read)}
       </p>
-      {result.explanation && <p className="mt-0.5 text-muted-foreground max-w-[68ch]">{result.explanation}</p>}
       {result.quote && (
         <figure className="mt-3 border-l-2 border-brand-primary/60 pl-4">
           <blockquote className="text-foreground max-w-[68ch]">“{result.quote}”</blockquote>
@@ -34,6 +33,7 @@ function Result({ result, read }: { result: ClaimResult; read: 'full_text' | 'ab
           </figcaption>
         </figure>
       )}
+      {result.explanation && <p className="mt-2 text-muted-foreground max-w-[68ch]">{result.explanation}</p>}
       {result.verdict === 'not_found' && (
         <p className="mt-0.5 text-muted-foreground max-w-[68ch]">
           {read === 'abstract' ? 'The full text is not openly available, so the claim may still be in it.' : 'This can be a wrong citation, or a passage the search missed. Look in the paper before you change it.'}
@@ -113,8 +113,9 @@ export function ClaimChecker() {
               {answer.results.map((result, index) => <Result key={index} result={result} read={answer.paper.read} />)}
             </ul>
             <p className="text-xs text-muted-foreground leading-relaxed mt-5">
-              An AI model chose these passages and wrote the explanations. The quotes are checked to be the paper’s own words, but the
-              comparison can be wrong, and experts often disagree about what a fair citation is. Read the passage and decide yourself.
+              The quotes are the paper’s own words. The comments are written by an AI model and are often wrong: in our test on 120
+              published citations, the best model questioned about 1 in 5 fair ones and missed about 1 in 5 faulty ones. Read the
+              passage and decide yourself.
             </p>
           </section>
         )}
