@@ -1,6 +1,7 @@
 'use client';
 export const dynamic = 'force-dynamic';
 
+import { safeReturnPath } from '@/lib/security/returnPath';
 import React, { useEffect, useState, useRef, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { keyStore } from '@/lib/security/AIKeyStore';
@@ -34,8 +35,7 @@ type SectionKey = 'ai-config' | 'account' | 'shortcuts' | 'about';
 function SettingsContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const rawResumeUrl = searchParams.get('resumeUrl');
-  const resumeUrl = rawResumeUrl ? decodeURIComponent(rawResumeUrl) : null;
+  const resumeUrl = safeReturnPath(searchParams.get('resumeUrl'));
 
   // Navigation state
   const [activeSection, setActiveSection] = useState<SectionKey>('ai-config');
@@ -572,7 +572,7 @@ function SettingsContent() {
                           {provider === 'groq' ? 'Groq API Key' : 'Gemini API Key'}
                         </h3>
                         <p className="text-xs text-foreground/80 mt-0.5">
-                          Personal API key encrypted and saved only on this machine.
+                          Your API key is saved only in this browser. It is sent through Archyve to your AI provider when you use it.
                         </p>
                       </div>
                       <span className="text-[10px] font-mono text-muted-foreground px-2 py-0.5 rounded-full border border-border bg-card">

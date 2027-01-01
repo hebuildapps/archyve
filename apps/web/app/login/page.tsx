@@ -1,6 +1,7 @@
 'use client';
 export const dynamic = 'force-dynamic';
 
+import { safeReturnPath } from '@/lib/security/returnPath';
 import React, { useState, useEffect, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
@@ -33,10 +34,8 @@ function LoginContent() {
   const [resumeUrl, setResumeUrl] = useState('/');
 
   useEffect(() => {
-    const rawResume = searchParams.get('resumeUrl');
-    if (rawResume) {
-      setResumeUrl(decodeURIComponent(rawResume));
-    }
+    const resume = safeReturnPath(searchParams.get('resumeUrl'));
+    if (resume) setResumeUrl(resume);
 
     const type = searchParams.get('type');
     if (type === 'recovery') {

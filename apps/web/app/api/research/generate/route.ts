@@ -3,12 +3,13 @@ import { createClient } from '@supabase/supabase-js';
 import { NormalizedPaperSchema, Source } from '@archyve/shared';
 import { getAdapterForUrl } from '@/lib/adapters';
 import { getCacheKey, setCachedResult } from '@/lib/cache/redis';
-import { storePaperResult, logAnalytics } from '@/lib/db/supabase';
+import { getStoredPaper, storePaperResult, logAnalytics } from '@/lib/db/supabase';
 import { fetchCrossrefMetadata } from '@/lib/enrichment/crossref';
 import { fetchOpenAlexMetadata, findDoiByTitleAndAuthor } from '@/lib/enrichment/openalex';
 import { checkUnpaywallOpenAccess, OpenAccessResult } from '@/lib/enrichment/unpaywall';
 import { trackOutcome } from '@/lib/observability/outcomes';
 import { validateAndMergeMetadata } from '@/lib/enrichment/validation';
+import { isSignedPaper } from '@/lib/security/paperSignature';
 import { generateResearchDossier } from '@/lib/ai/pipeline';
 
 export const dynamic = 'force-dynamic';
@@ -67,6 +68,8 @@ export async function POST(req: NextRequest) {
     }
     
     const paper = parseResult.data;
+    // A changed or unsigned record still gets an assessment for this reader, but is never saved for others.
+    const isChecked = isSignedPaper(paper, body.paper?.signature);
     const adapter = getAdapterForUrl(paper.url);
     if (!adapter) {
       trackOutcome(req, 'generate', 'unknown').update('error', { reason: 'unsupported_link' });
@@ -217,9 +220,15 @@ export async function POST(req: NextRequest) {
           // 9. Persist to L2 Database (Supabase) & L1 Cache (Redis)
           console.log('>> Persisting results...');
           sendUpdate('saving', 95, 'Persisting generated research dossier...');
-          const paperId = await storePaperResult(mergedPaper, dossier);
+          // An assessment that readers already see is not replaced by a later one from someone else's model.
+          const canSave = isChecked && !(await getStoredPaper(mergedPaper.url, doi))?.result;
+          const paperId = canSave ? await storePaperResult(mergedPaper, dossier) : null;
           
-          if (!paperId) {
+          if (!isChecked) {
+            console.warn('>> Paper record was not signed by this site. Result not saved.');
+          } else if (!canSave) {
+            console.log('>> An assessment is already saved for this paper. Result not saved.');
+          } else if (!paperId) {
             console.error('>> Database persistence failed. Degraded state.');
             sendUpdate('degraded', 95, 'Warning: Database persistence failed. Dossier cached in Redis only.');
           } else {
@@ -229,7 +238,7 @@ export async function POST(req: NextRequest) {
           const outputData = { 
             paper: mergedPaper, 
             result: dossier,
-            persistenceStatus: paperId ? 'success' : 'degraded'
+            persistenceStatus: paperId || (isChecked && !canSave) ? 'success' : 'degraded'
           };
           
           // Cache under multiple keys to ensure page refresh can find it by URL or publisherId
@@ -238,7 +247,7 @@ export async function POST(req: NextRequest) {
           if (urlIdentifiers.publisherId) cacheKeysToSet.add(getCacheKey(urlIdentifiers.publisherId, adapter.name));
           cacheKeysToSet.add(getCacheKey(paper.url, 'url'));
 
-          for (const key of cacheKeysToSet) {
+          for (const key of canSave ? cacheKeysToSet : []) {
             console.log('>> Setting Redis cache key:', key);
             await setCachedResult(key, outputData).catch((err) => {
               console.error(`>> Failed to set Redis cache key ${key}:`, err);

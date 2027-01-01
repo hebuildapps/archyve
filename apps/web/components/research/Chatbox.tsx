@@ -20,6 +20,15 @@ import { keyStore } from '@/lib/security/AIKeyStore';
 import { NormalizedPaper, ResearchResult } from '@archyve/shared';
 import { supabaseClient } from '@/lib/db/supabaseClient';
 
+function readAsDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(file);
+  });
+}
+
 export interface ChatMessage {
   id: string;
   role: 'user' | 'assistant';
@@ -332,8 +341,9 @@ export function Chatbox({
     const file = e.target.files?.[0];
     if (!file) return;
 
-    if (file.size > 5 * 1024 * 1024) {
-      alert('File size exceeds 5MB limit. Please upload a smaller image.');
+    // The image travels inside the question as text, which adds a third, and the host accepts 4.5 MB.
+    if (file.size > 3 * 1024 * 1024) {
+      alert('This image is larger than 3 MB. Please choose a smaller one.');
       if (fileInputRef.current) fileInputRef.current.value = '';
       return;
     }
@@ -377,16 +387,20 @@ export function Chatbox({
       setViewMode('box');
     }
 
-    let uploadedImageUrl = stagedImage?.previewUrl || '';
+    let uploadedImageUrl = '';
     if (stagedImage) {
+      uploadedImageUrl = await readAsDataUrl(stagedImage.file).catch(() => stagedImage.previewUrl);
       try {
         const formData = new FormData();
         formData.append('file', stagedImage.file);
-        const uploadRes = await fetch('/api/assistant/upload', {
+        // Without an account the image is sent with the question instead of being stored.
+        const { data: { session } } = await supabaseClient.auth.getSession();
+        const uploadRes = session && await fetch('/api/assistant/upload', {
           method: 'POST',
+          headers: { Authorization: `Bearer ${session.access_token}` },
           body: formData,
         });
-        if (uploadRes.ok) {
+        if (uploadRes && uploadRes.ok) {
           const data = await uploadRes.json();
           if (data.s3Url) uploadedImageUrl = data.s3Url;
         }
@@ -941,7 +955,7 @@ export function Chatbox({
                     }`}
                     title={
                       currentModel.supportsMedia
-                        ? 'Attach file (PNG, JPG ≤5MB)'
+                        ? 'Attach file (PNG, JPG ≤3MB)'
                         : `${currentModel.name} is text-only (Image upload disabled)`
                     }
                   >
