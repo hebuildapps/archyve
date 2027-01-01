@@ -32,9 +32,15 @@ type Match = { doi: string; title: string; venue: string | null; type: string };
 
 /** The Crossref record for a reference, only when title and author both agree and no other record does. */
 async function search(reference: Reference, published = false): Promise<Match | null | 'ambiguous' | 'unavailable'> {
-  const query = reference.title ? `${reference.author ?? ''} ${reference.title} ${reference.year ?? ''}` : reference.text;
+  const query = new URLSearchParams({ rows: '8', select: 'DOI,title,author,type,container-title,issued' });
+  if (reference.title && reference.author) {
+    query.set('query.title', reference.title.slice(0, 350));
+    query.set('query.author', reference.author.slice(0, 50));
+  } else {
+    query.set('query.bibliographic', (reference.title ?? reference.text).slice(0, 400));
+  }
   try {
-    const response = await registryFetch(`https://api.crossref.org/works?rows=8&select=DOI,title,author,type,container-title,issued&query.bibliographic=${encodeURIComponent(query.slice(0, 400))}`);
+    const response = await registryFetch(`https://api.crossref.org/works?${query}`);
     if (!response.ok) return 'unavailable';
     const matches: (Match & { year: number | null })[] = [];
     /* eslint-disable-next-line @typescript-eslint/no-explicit-any -- untyped registry JSON */

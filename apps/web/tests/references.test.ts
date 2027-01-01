@@ -54,7 +54,7 @@ type Work = { DOI: string; title: string[]; author: { family: string }[]; type?:
 function crossref(t: TestContext, works: Work[], options: { searchFails?: boolean; openalexFails?: boolean; handle?: number } = {}) {
   t.mock.method(globalThis, 'fetch', async (input: string) => {
     const url = decodeURIComponent(input);
-    if (url.includes('query.bibliographic')) return options.searchFails ? new Response('', { status: 503 }) : Response.json({ message: { items: works } });
+    if (url.includes('query.bibliographic') || url.includes('query.title')) return options.searchFails ? new Response('', { status: 503 }) : Response.json({ message: { items: works } });
     if (url.includes('crossref.org/works?')) return Response.json({ message: { items: works.filter(({ DOI }) => url.includes(`doi:${DOI}`)) } });
     if (url.includes('crossref.org/works/')) {
       const found = works.find(({ DOI }) => url.endsWith(`/${DOI}`));
@@ -74,6 +74,23 @@ test('a retraction is found even when the reference has no DOI', async (t) => {
   const checked = await checkReferences(parseReferences('@article{w, title={Colitis and hyperplasia in children}, author={Wakefield, A}, year={1998}}'));
   assert.equal(groupReferences(checked).attention.length, 1);
   assert.deepEqual(checked[0].findings.map(({ kind }) => kind), ['found_doi']);
+});
+
+test('structured references search Crossref by title and author', async (t) => {
+  const doi = '10.1038/s41586-020-2649-2';
+  const numpy = work(doi, 'Array programming with NumPy', 'Harris', 2020);
+  t.mock.method(globalThis, 'fetch', async (input: string | URL | Request) => {
+    const url = new URL(String(input));
+    if (url.hostname !== 'api.crossref.org') return new Response('', { status: 404 });
+    if (url.pathname === '/works') {
+      assert.equal(url.searchParams.get('query.title'), numpy.title[0]);
+      assert.equal(url.searchParams.get('query.author'), 'Harris');
+      return Response.json({ message: { items: [numpy] } });
+    }
+    return Response.json({ message: numpy });
+  });
+  const checked = await checkReferences(parseReferences('@article{numpy, title={Array programming with NumPy}, author={Harris, C.}, year={2020}}'));
+  assert.deepEqual(checked[0].findings, [{ kind: 'found_doi', doi, title: numpy.title[0] }]);
 });
 
 test('records that cannot be told apart are not guessed at', async (t) => {
