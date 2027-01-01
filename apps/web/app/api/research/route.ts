@@ -1,3 +1,5 @@
+import { isWithinRateLimit } from '@/lib/cache/redis';
+import { visitorOf } from '@/lib/security/visitor';
 import { NextRequest, NextResponse } from 'next/server';
 import { PaperRequestSchema } from '@archyve/shared';
 import { DoiAdapter, getAdapterForUrl } from '@/lib/adapters';
@@ -24,6 +26,8 @@ const NO_PAPER_IN_LINK = 'We could not find a paper in this link. Paste its DOI,
 
 export async function POST(req: NextRequest) {
   const startTime = Date.now();
+  // Only papers that are not saved yet count. High enough for a classroom behind one address.
+  const NEW_PAPERS_PER_HOUR = 120;
   
   try {
     const body = await req.json();
@@ -107,6 +111,11 @@ export async function POST(req: NextRequest) {
 
           // 4. Scrape publisher metadata (0% - 15%)
           console.log('>> Triggering publisher adapter fetchMetadata...');
+          if (!(await isWithinRateLimit(`lookup:${visitorOf(req)}`, NEW_PAPERS_PER_HOUR, 3600))) {
+            sendUpdate('error', 0, 'Too many new papers were opened from your network in the last hour. Saved papers still open. Please try again later.');
+            controller.close();
+            return;
+          }
           sendUpdate('scraping', 5, `Contacting ${adapter.name.toUpperCase()} publisher scraper...`);
           
           const registry = adapter instanceof DoiAdapter ? await adapter.resolve(url) : null;

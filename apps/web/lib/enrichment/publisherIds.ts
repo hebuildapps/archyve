@@ -13,7 +13,7 @@ async function crossref(path: string) {
   const request = () => fetch(`https://api.crossref.org/works${path}`, {
     ...ENRICHMENT_CACHE,
     signal: AbortSignal.timeout(6500),
-    headers: { 'User-Agent': 'ArchyveResearchAgent/2.0 (mailto:hello@archyve.app)' },
+    headers: { 'User-Agent': 'ArchyveResearchAgent/2.0 (mailto:archyveai@gmail.com)' },
   });
   let response = await request();
   if (response.status === 429) {

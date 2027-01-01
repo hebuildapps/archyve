@@ -14,7 +14,7 @@ export async function fetchCrossrefMetadata(doi: string, onMiss?: (reason: Regis
       ...ENRICHMENT_CACHE,
       signal: AbortSignal.timeout(6500),
       headers: {
-        'User-Agent': 'ArchyveResearchAgent/2.0 (mailto:hello@archyve.app)',
+        'User-Agent': 'ArchyveResearchAgent/2.0 (mailto:archyveai@gmail.com)',
       },
     });
 

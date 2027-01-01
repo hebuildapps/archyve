@@ -22,7 +22,9 @@ test('generation preserves the verified record without caching or crediting an a
   let modelCalls = 0;
   let writes = 0;
   let output = '';
-  t.mock.method(globalThis, 'fetch', async (input: RequestInfo | URL) => {
+  t.mock.method(globalThis, 'fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+    // The hourly limit keeps its own counter, which is not a saved paper.
+    if (String(init?.body).includes('ratelimit:')) return Response.json(String(init?.body).startsWith('[[') ? [{ result: 1 }, { result: 1 }] : { result: 1 });
     const url = new URL(input instanceof Request ? input.url : String(input));
     if (url.pathname === '/auth/v1/user') return Response.json({ id: 'test-user' });
     // Recording that nothing was generated is expected. Saving a dossier is not.
