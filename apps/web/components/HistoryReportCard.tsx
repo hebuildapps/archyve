@@ -2,6 +2,7 @@
 
 import React from 'react';
 import { useRouter } from 'next/navigation';
+import { plainText } from '@/lib/ai/grounding';
 
 export interface HistoryPaper {
   id: string;
@@ -33,10 +34,7 @@ export function HistoryReportCard({ paper }: HistoryReportCardProps) {
     ? paper.authors.slice(0, 3).join(', ') + (paper.authors.length > 3 ? ' et al.' : '')
     : null;
 
-  // Clean abstract of XML/ETX tags if present
-  const cleanAbstract = paper.abstract
-    ? paper.abstract.replace(/<[^>]*>?/gm, '').replace(/<<[^>]*>>?/gm, '').trim()
-    : null;
+  const cleanAbstract = plainText(paper.abstract);
 
   return (
     <div
