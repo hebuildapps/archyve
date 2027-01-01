@@ -35,7 +35,7 @@ export function ShouldIReadCard({
             Should you read this?
           </h2>
           <p className="text-sm font-sans text-muted-foreground leading-relaxed max-w-xl">
-            {explanation}
+            {explanation || 'The AI gave a score but no reason that the abstract supports.'}
           </p>
         </div>
         <div className="flex items-center gap-3 shrink-0">

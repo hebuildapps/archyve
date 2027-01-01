@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { NormalizedPaper, ResearchResult } from '@archyve/shared';
-import { findPassage, groundResult, splitSentences, unsupportedNumbers, verifyQuote } from '../lib/ai/grounding';
+import { findPassage, groundResult, plainText, splitSentences, unsupportedNames, unsupportedNumbers, verifyQuote } from '../lib/ai/grounding';
 
 const abstract = 'We introduce a balun in 0.13-μm CMOS technology. Measured conversion loss is 6.5 dB from 15 to 60 GHz. ' +
   'The chip occupies 1,200 μm² and needs no external matching.';
@@ -97,4 +97,23 @@ test("only the abstract's own sentences are shown as evidence", () => {
   assert.ok(!grounded.contributionEvidence![0].includes('Invented'));
   const uneven = groundResult({ ...result, keyContributions: claims.slice(1), contributionEvidence: [sentence] }, paper)!;
   assert.equal(uneven.contributionEvidence!.length, 2);
+});
+
+test('names that only the model knows are removed', () => {
+  const source = 'We study the human KIAA0100 gene in U937 cells with CRISPR/Cas9 and natural language processing of BERT notes.';
+  assert.deepEqual(unsupportedNames('It characterises KIAA (Known as IARC) genes.', source), ['IARC']);
+  assert.deepEqual(unsupportedNames('It moves beyond GPT and ELMo, and underpins most LLMs.', source), ['GPT', 'ELMo', 'LLM']);
+  assert.deepEqual(unsupportedNames('A CRISPR/Cas9 study in U937, useful for NLP and AI work on DNA.', source), []);
+  const grounded = groundResult({
+    ...result,
+    researchContext: 'The balun uses CMOS. It follows the work of the IARC.',
+    readRecommendation: { ...result.readRecommendation, explanation: 'It underpins most LLMs.' },
+  }, paper)!;
+  assert.equal(grounded.researchContext, 'The balun uses CMOS.');
+  assert.equal(grounded.readRecommendation.explanation, '');
+});
+
+test('HTML codes in an abstract become plain characters', () => {
+  assert.equal(plainText('The prediction showed&#xa0;that A&amp;B &#8804; 5 &lt; 6 &unknown; <i>x</i>'), 'The prediction showed that A&B ≤ 5 < 6 &unknown; x');
+  assert.equal(plainText('&amp;lt; &#9999999;'), '&lt; &#9999999;');
 });
