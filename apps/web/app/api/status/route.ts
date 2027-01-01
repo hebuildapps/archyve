@@ -23,5 +23,8 @@ export async function GET(req: NextRequest) {
     fetchStatuses([doi], ENRICHMENT_CACHE),
     arxivId ? fetchLatestArxivVersion(arxivId) : null,
   ]);
-  return NextResponse.json({ status: statuses.get(doi), latestVersion });
+  const status = statuses.get(doi)!;
+  // A complete answer can be reused for an hour by every reader. One with a gap should be asked for again.
+  const complete = status.crossref !== 'unavailable' && status.openalex !== 'unavailable';
+  return NextResponse.json({ status, latestVersion }, { headers: { 'Cache-Control': complete ? 'public, s-maxage=3600' : 'no-store' } });
 }

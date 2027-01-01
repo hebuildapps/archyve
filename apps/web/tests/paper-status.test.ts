@@ -7,13 +7,21 @@ const date = 'Fri, 01 Jan 2027 10:00:00 GMT';
 const json = (body: unknown) => Response.json(body, { headers: { date } });
 const stap = '10.1038/nature12968';
 
-function registries(t: TestContext, crossref: unknown[] | null, openalex: unknown[] | null, single: unknown = null) {
+type Record = { [field: string]: unknown };
+
+/** Registries that hold these records and answer both a search and a request for one record. Null means down. */
+function registries(t: TestContext, crossref: Record[] | null, openalex: Record[] | null) {
   const urls: string[] = [];
+  const has = (record: Record, url: string) => Object.values({ ...record, ...(record.ids as object) })
+    .some((value) => typeof value === 'string' && value.startsWith('http') && decodeURIComponent(url).endsWith(value.split('/').slice(-1)[0]));
   t.mock.method(globalThis, 'fetch', async (input: string) => {
     urls.push(input);
-    if (input.startsWith('https://api.crossref.org/works?')) return crossref ? json({ message: { items: crossref } }) : new Response('', { status: 503 });
-    if (input.startsWith('https://api.crossref.org/works/')) return single ? json({ message: single }) : new Response('', { status: single === null && crossref ? 404 : 503 });
-    return openalex ? json({ results: openalex }) : new Response('', { status: 503 });
+    const [records, one] = input.startsWith('https://api.crossref.org') ? [crossref, /\/works\/./.test(input)] : [openalex, input.includes('/works/https://')];
+    if (!records) return new Response('', { status: 503 });
+    if (!one) return input.startsWith('https://api.crossref.org') ? json({ message: { items: records } }) : json({ results: records });
+    const record = records.find((item) => decodeURIComponent(input).toLowerCase().endsWith(String(item.DOI ?? item.doi).toLowerCase()) || has(item, input));
+    if (!record) return new Response('', { status: 404 });
+    return json(input.startsWith('https://api.crossref.org') ? { message: record } : record);
   });
   return urls;
 }
@@ -45,9 +53,9 @@ test('a partial check says what did not respond', async (t) => {
     'No retraction or correction notice found in Crossref on 1 January 2027. OpenAlex did not respond.');
 });
 
-test('an unlisted DOI is confirmed with a second lookup', async (t) => {
+test('an unlisted DOI in a list is confirmed with a second lookup', async (t) => {
   const urls = registries(t, [], []);
-  const status = (await fetchStatuses([stap])).get(stap)!;
+  const status = (await fetchStatuses([stap, '10.1000/y'])).get(stap)!;
   assert.deepEqual([status.crossref, status.openalex], ['not_listed', 'not_listed']);
   assert.ok(urls.some((url) => url.includes('/works/10.1038')));
   assert.match(describeNoNotices(status), /do not list this paper/);
@@ -67,6 +75,19 @@ test('a preprint points to its published version, and never the reverse', async 
   assert.deepEqual(preprint.notices, [], 'a retraction of the published version is reported as that, not as a notice on the preprint');
   assert.match(describeNoNotices(preprint), /weak check/);
   assert.equal(statuses.get('10.18653/v1/n19-1423')!.published, null);
+});
+
+test('one paper is asked for directly, never through a search', async (t) => {
+  const urls = registries(t, [{ DOI: stap }], [{ doi: `https://doi.org/${stap}` }]);
+  const status = (await fetchStatuses([stap])).get(stap)!;
+  assert.deepEqual([status.crossref, status.openalex], ['checked', 'checked']);
+  assert.deepEqual(urls, [`https://api.crossref.org/works/${encodeURIComponent(stap)}`, `https://api.openalex.org/works/https://doi.org/${encodeURIComponent(stap)}`]);
+});
+
+test('a retraction filed only under the journal DOI is not lost', async (t) => {
+  registries(t, [], [{ doi: 'https://doi.org/10.1000/journal', ids: { arxiv: 'https://arxiv.org/abs/2001.00001' }, is_retracted: true, locations: [] }]);
+  const preprint = '10.48550/arxiv.2001.00001';
+  assert.deepEqual((await fetchStatuses([preprint])).get(preprint)!.notices.map(describeNotice), ['Retracted. Reported by OpenAlex.']);
 });
 
 test('many DOIs take few requests', async (t) => {
