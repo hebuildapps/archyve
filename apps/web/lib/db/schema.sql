@@ -87,6 +87,9 @@ CREATE POLICY "Allow public read access to research_results" ON public.research_
 ALTER TABLE public.sources ENABLE ROW LEVEL SECURITY;
 CREATE POLICY "Allow public read access to sources" ON public.sources FOR SELECT USING (true);
 
+-- Only the server writes analytics, with the service key. No policy means no access for anyone else.
+ALTER TABLE public.analytics ENABLE ROW LEVEL SECURITY;
+
 ALTER TABLE public.chat_conversations ENABLE ROW LEVEL SECURITY;
 CREATE POLICY "Users can manage their own conversations" ON public.chat_conversations
     FOR ALL

@@ -12,6 +12,7 @@ import { fetchOpenAlexMetadata, findDoiByTitleAndAuthor } from '@/lib/enrichment
 import type { RegistryMiss } from '@/lib/enrichment/fetchCache';
 import { checkUnpaywallOpenAccess } from '@/lib/enrichment/unpaywall';
 import { findDoiByPublisherId } from '@/lib/enrichment/publisherIds';
+import { signPaper } from '@/lib/security/paperSignature';
 import { trackOutcome } from '@/lib/observability/outcomes';
 import { isPlaceholderTitle, validateAndMergeMetadata } from '@/lib/enrichment/validation';
 
@@ -182,7 +183,7 @@ export async function POST(req: NextRequest) {
           // 6. Reach 20% checkpoint
           console.log('>> Reached 20% checkpoint. Emitting checkpoint chunk.');
           sendUpdate('checkpoint', 20, 'Paper identity confidently validated. Checkpoint reached.', {
-            paper: validatedPaper,
+            paper: signPaper(validatedPaper),
             isNew: true,
           });
           controller.close();
