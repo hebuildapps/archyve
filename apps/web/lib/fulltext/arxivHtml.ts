@@ -137,7 +137,7 @@ export async function fetchArxivText(arxivId: string): Promise<PaperText | null>
   try {
     const response = await fetch(url, {
       next: { revalidate: 60 * 60 * 24 * 7 },
-      headers: { 'User-Agent': 'ArchyveResearchAgent/2.0 (mailto:hello@archyve.app)' },
+      headers: { 'User-Agent': 'ArchyveResearchAgent/2.0 (mailto:archyveai@gmail.com)' },
       signal: AbortSignal.timeout(10_000),
     });
     if (!response.ok) return null;

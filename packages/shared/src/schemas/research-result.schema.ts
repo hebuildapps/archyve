@@ -38,6 +38,8 @@ export const ResearchResultSchema = z.object({
       evidence: z.string().optional(),
     })
   ).default([]),
+  /** True when the code search did not answer, so an empty list does not mean there is no code. */
+  codeUnchecked: z.boolean().optional(),
   sources: z.array(SourceSchema).default([]),
 });
 

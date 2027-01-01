@@ -1,6 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
 import { NormalizedPaper, ResearchResult, Source } from '@archyve/shared';
 import type { AnalyzeOutcome } from '@/lib/observability/outcomes';
+import { findImplementations } from '@/lib/enrichment/github';
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
 const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
@@ -110,6 +111,13 @@ export async function getStoredPaper(url: string, doi?: string | null): Promise<
       implementations: (resultDb.implementations || []).filter((link: { evidence?: string }) => link.evidence),
       sources: sources,
     };
+    if (resultDb.implementations?.some((link: { unchecked?: boolean }) => link.unchecked)) {
+      const found = await findImplementations(paper).catch(() => null);
+      if (found) {
+        result.implementations = found;
+        await supabase.from('research_results').update({ implementations: found }).eq('id', resultDb.id);
+      }
+    }
 
     return { paper, result };
   } catch (error) {
@@ -168,7 +176,8 @@ export async function storePaperResult(
       research_context: result.researchContext,
       related_concepts: result.relatedConcepts,
       related_papers: result.relatedPapers,
-      implementations: result.implementations,
+      // The mark makes the next reader's visit search again.
+      implementations: result.codeUnchecked ? [{ unchecked: true }] : result.implementations,
       updated_at: new Date().toISOString(),
     };
 

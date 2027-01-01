@@ -28,12 +28,13 @@ async function searchByIdentifier(identifier: string, title: string): Promise<Im
   const response = await fetch(`https://api.github.com/search/repositories?q=${query}&sort=stars&per_page=10`, {
     ...ENRICHMENT_CACHE,
     signal: AbortSignal.timeout(8_000),
-    headers: { 'User-Agent': 'ArchyveResearchAgent/2.0 (mailto:hello@archyve.app)' },
+    headers: {
+      'User-Agent': 'ArchyveResearchAgent/2.0 (mailto:archyveai@gmail.com)',
+      // Without a token GitHub allows 10 searches a minute for the whole site. With one, 30.
+      ...(process.env.GITHUB_TOKEN ? { Authorization: `Bearer ${process.env.GITHUB_TOKEN.trim()}` } : {}),
+    },
   });
-  if (!response.ok) {
-    console.warn(`GitHub search API returned status ${response.status}`);
-    return [];
-  }
+  if (!response.ok) throw new Error(`GitHub search answered ${response.status}`);
   const items: { full_name?: string; html_url?: string; stargazers_count?: number }[] = (await response.json()).items ?? [];
   return items.flatMap(({ full_name: name, html_url: url, stargazers_count: stars }) => {
     const repository = name?.split('/')[1]?.toLowerCase();
@@ -42,7 +43,10 @@ async function searchByIdentifier(identifier: string, title: string): Promise<Im
   }).slice(0, 2);
 }
 
-/** Code and data for a paper, each with the reason it is shown. Links the paper itself gives come first and are enough. */
+/**
+ * Code and data for a paper, each with the reason it is shown. Links the paper itself gives come first and are enough.
+ * Throws when the search did not answer, which is not the same as finding nothing.
+ */
 export async function findImplementations(paper: { title: string; doi?: string | null; url: string }): Promise<Implementation[]> {
   const arxivId = arxivIdOf(paper);
   const text = arxivId ? await fetchArxivText(arxivId) : null;
