@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 import { NormalizedPaper, ResearchResult, Source } from '@archyve/shared';
+import { checkSavedDossier } from '@/lib/ai/savedDossier';
 import type { AnalyzeOutcome } from '@/lib/observability/outcomes';
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
@@ -24,7 +25,8 @@ try {
 
 export interface StoredPaperData {
   paper: NormalizedPaper;
-  result: ResearchResult;
+  /** Null when the saved assessment does not pass the checks that new ones must pass. */
+  result: ResearchResult | null;
 }
 
 /**
@@ -110,7 +112,7 @@ export async function getStoredPaper(url: string, doi?: string | null): Promise<
       sources: sources,
     };
 
-    return { paper, result };
+    return { paper, result: checkSavedDossier(result, paper) };
   } catch (error) {
     console.error('Supabase query exception:', error);
     return null;
