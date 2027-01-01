@@ -37,7 +37,7 @@ test('a notice reported twice is shown once, with everyone who reported it', asy
 
 test('corrections and concerns are kept apart, and unknown updates are ignored', async (t) => {
   registries(t, [{ DOI: stap, 'updated-by': [{ type: 'erratum', DOI: '10.1/a1' }, { type: 'expression_of_concern', DOI: '10.1000/b' }, { type: 'new_version', DOI: '10.1000/c' }] }], []);
-  assert.deepEqual((await fetchStatuses([stap])).get(stap)!.notices.map(({ kind }) => kind), ['correction', 'concern']);
+  assert.deepEqual((await fetchStatuses([stap])).get(stap)!.notices.map(({ kind }) => kind), ['concern', 'correction'], 'the more serious notice comes first');
 });
 
 test('a registry that fails is never reported as a clean result', async (t) => {

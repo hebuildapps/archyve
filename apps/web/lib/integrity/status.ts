@@ -44,6 +44,7 @@ const KINDS: Record<string, NoticeKind> = {
   retraction: 'retraction', partial_retraction: 'retraction', removal: 'withdrawal', withdrawal: 'withdrawal',
   expression_of_concern: 'concern', correction: 'correction', corrigendum: 'correction', erratum: 'correction',
 };
+const SERIOUSNESS: NoticeKind[] = ['retraction', 'withdrawal', 'concern', 'correction'];
 const SOURCES: Record<string, string> = { publisher: 'the publisher', 'retraction-watch': 'Retraction Watch' };
 
 /** One request with a single short retry when the registry asks us to slow down. */
@@ -204,7 +205,11 @@ export async function fetchStatuses(dois: string[], cache: RequestInit = {}): Pr
   // Crossref first: its notices carry a date and a link, and OpenAlex only confirms them.
   await crossref();
   await openalex();
-  for (const status of statuses.values()) if (!status.isPreprint) status.published = null;
+  for (const status of statuses.values()) {
+    if (!status.isPreprint) status.published = null;
+    // The notice that matters most is read first.
+    status.notices.sort((a, b) => SERIOUSNESS.indexOf(a.kind) - SERIOUSNESS.indexOf(b.kind));
+  }
   return statuses;
 }
 
