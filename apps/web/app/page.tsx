@@ -201,10 +201,10 @@ export default function Home() {
             />
           </div>
           <h1 className="text-4xl sm:text-5xl font-serif font-medium tracking-tight sm:tracking-[-0.035em] text-foreground leading-[1.12]">
-            Read the right papers.
+            Check your references before you submit.
           </h1>
           <p className="text-sm font-sans text-muted-foreground max-w-md mx-auto leading-relaxed">
-            Paste a link. Get the key points, the sentences that back them up, and a free copy when there is one.
+            Find retractions, mismatched DOIs, and references that need a closer look. Paste a paper link to inspect a source on its own.
           </p>
         </div>
 
@@ -217,8 +217,7 @@ export default function Home() {
         />
 
         <p className="text-center text-xs text-muted-foreground -mt-4">
-          Writing a paper?{' '}
-          <Link href="/references" className="text-brand-primary underline underline-offset-2">Check your reference list</Link>
+          <Link href="/references" className="text-brand-primary underline underline-offset-2">Check a reference list</Link>
         </p>
 
         {/* Fastest way to research strip */}
@@ -311,11 +310,11 @@ export default function Home() {
             <div className="flex items-center gap-1.5 text-brand-primary">
               <BookOpen className="w-3.5 h-3.5" />
               <h3 className="text-xs font-mono uppercase tracking-wider font-semibold">
-                Worth your time?
+                Read the abstract
               </h3>
             </div>
             <p className="text-xs text-muted-foreground leading-relaxed">
-              Get the summary, key points and difficulty in seconds, before you open a 20-page PDF.
+              Open a DOI or paper link to see the abstract, publication details, and any retraction or correction found.
             </p>
           </div>
 
@@ -323,11 +322,11 @@ export default function Home() {
             <div className="flex items-center gap-1.5 text-brand-primary">
               <ShieldCheck className="w-3.5 h-3.5" />
               <h3 className="text-xs font-mono uppercase tracking-wider font-semibold">
-                Says who?
+                See the evidence
               </h3>
             </div>
             <p className="text-xs text-muted-foreground leading-relaxed">
-              Key points come with the abstract’s own sentence, so you can check them at a glance.
+              With an AI key, get a reading assessment with excerpts from the abstract that support its key points.
             </p>
           </div>
 
@@ -335,11 +334,11 @@ export default function Home() {
             <div className="flex items-center gap-1.5 text-brand-primary">
               <Cpu className="w-3.5 h-3.5" />
               <h3 className="text-xs font-mono uppercase tracking-wider font-semibold">
-                Behind a paywall?
+                Find free full text
               </h3>
             </div>
             <p className="text-xs text-muted-foreground leading-relaxed">
-              When a legal free copy exists, Archyve takes you straight to it.
+              Follow the open-access link when a free copy is found.
             </p>
           </div>
         </div>

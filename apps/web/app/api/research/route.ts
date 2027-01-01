@@ -57,10 +57,15 @@ export async function POST(req: NextRequest) {
 
     const outcome = trackOutcome(req, 'lookup', adapter.name);
     const encoder = new TextEncoder();
+    let cancelled = false;
     const stream = new ReadableStream({
-      cancel: outcome.abandoned,
+      cancel() {
+        cancelled = true;
+        outcome.abandoned();
+      },
       async start(controller) {
         const sendUpdate = (status: string, percentage: number, message: string, data?: any) => {
+          if (cancelled) return;
           outcome.update(status, data);
           controller.enqueue(encoder.encode(JSON.stringify({ status, percentage, message, data }) + '\n'));
         };
@@ -85,7 +90,6 @@ export async function POST(req: NextRequest) {
             const latencyMs = Date.now() - startTime;
             logAnalytics(null, trigger, true, latencyMs).catch(console.error);
             sendUpdate('completed', 100, 'Loaded from cache.', { ...cached, result: cachedResult });
-            controller.close();
             return;
           }
           console.log('>> L1 Redis Cache Miss.');
@@ -95,7 +99,6 @@ export async function POST(req: NextRequest) {
           const dbRecord = await getStoredPaper(url, urlIdentifiers.doi);
           if (dbRecord && !dbRecord.result && !replaceHidden) {
             sendUpdate('metadata_only', 100, HIDDEN_ASSESSMENT, { paper: dbRecord.paper, reason: 'hidden_assessment' });
-            controller.close();
             return;
           }
           if (dbRecord?.result) {
@@ -104,7 +107,6 @@ export async function POST(req: NextRequest) {
             const latencyMs = Date.now() - startTime;
             logAnalytics(null, trigger, true, latencyMs).catch(console.error);
             sendUpdate('completed', 100, 'Loaded from database.', dbRecord);
-            controller.close();
             return;
           }
           console.log('>> L2 Supabase DB Miss.');
@@ -113,7 +115,6 @@ export async function POST(req: NextRequest) {
           console.log('>> Triggering publisher adapter fetchMetadata...');
           if (!(await isWithinRateLimit(`lookup:${visitorOf(req)}`, NEW_PAPERS_PER_HOUR, 3600))) {
             sendUpdate('error', 0, 'Too many new papers were opened from your network in the last hour. Saved papers still open. Please try again later.');
-            controller.close();
             return;
           }
           sendUpdate('scraping', 5, `Contacting ${adapter.name.toUpperCase()} publisher scraper...`);
@@ -130,7 +131,6 @@ export async function POST(req: NextRequest) {
             sendUpdate('error', 0, adapter instanceof DoiAdapter
               ? 'No matching DOI record was returned by Crossref or OpenAlex. Check the DOI, retry later or paste the publisher link.'
               : 'No paper was found at this link. Check that it opens one paper and not a journal or a search page, or paste the DOI.');
-            controller.close();
             return;
           }
           console.log('>> Scraped Paper Metadata:', JSON.stringify(adapterPaper));
@@ -189,7 +189,6 @@ export async function POST(req: NextRequest) {
                 ? 'The records did not match reliably. Check the title and DOI on the publisher page before retrying.'
                 : 'No verifiable paper record was returned. Check the article link or retry later.');
             }
-            controller.close();
             return;
           }
 
@@ -198,7 +197,6 @@ export async function POST(req: NextRequest) {
           const storedMatch = await getStoredPaper(validatedPaper.url, validatedPaper.doi);
           if (storedMatch && !storedMatch.result && !replaceHidden) {
             sendUpdate('metadata_only', 100, HIDDEN_ASSESSMENT, { paper: storedMatch.paper, reason: 'hidden_assessment' });
-            controller.close();
             return;
           }
           if (storedMatch?.result) {
@@ -206,7 +204,6 @@ export async function POST(req: NextRequest) {
             setCachedResult(cacheKey, { ...storedMatch, result: storedMatch.result }).catch(console.error);
             logAnalytics(null, trigger, true, Date.now() - startTime).catch(console.error);
             sendUpdate('completed', 100, 'Loaded from database.', storedMatch);
-            controller.close();
             return;
           }
 
@@ -216,13 +213,13 @@ export async function POST(req: NextRequest) {
             paper: signPaper(validatedPaper),
             isNew: true,
           });
-          controller.close();
           console.log('>> RESEARCH ROUTE STREAM CLOSED');
 
         } catch (streamError: any) {
           console.error('>> RESEARCH ROUTE RUNTIME ERROR:', streamError);
           sendUpdate('error', 0, streamError.message || 'Stream processing error');
-          controller.close();
+        } finally {
+          if (!cancelled) controller.close();
         }
       }
     });

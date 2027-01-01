@@ -89,10 +89,15 @@ export async function POST(req: NextRequest) {
 
     const outcome = trackOutcome(req, 'generate', adapter.name);
     const encoder = new TextEncoder();
+    let cancelled = false;
     const stream = new ReadableStream({
-      cancel: outcome.abandoned,
+      cancel() {
+        cancelled = true;
+        outcome.abandoned();
+      },
       async start(controller) {
         const sendUpdate = (status: string, percentage: number, message: string, data?: any) => {
+          if (cancelled) return;
           console.log(`[STREAM UPDATE] Status: ${status} | %: ${percentage} | Msg: ${message}`);
           outcome.update(status, data);
           controller.enqueue(encoder.encode(JSON.stringify({ status, percentage, message, data }) + '\n'));
@@ -157,7 +162,6 @@ export async function POST(req: NextRequest) {
             } else {
               sendUpdate('error', 0, 'The registry records did not match this paper. Check its DOI before retrying.');
             }
-            controller.close();
             return;
           }
           
@@ -170,7 +174,6 @@ export async function POST(req: NextRequest) {
               reason: analysis.reason,
               openAccess: openAccessResult,
             });
-            controller.close();
             return;
           }
           const dossier = analysis.result;
@@ -268,13 +271,13 @@ export async function POST(req: NextRequest) {
           
           console.log('>> AI Dossier Generation Complete. Sending finished status...');
           sendUpdate('completed', 100, 'Dossier successfully generated.', outputData);
-          controller.close();
           console.log('>> STREAM CLOSED SUCCESS');
 
         } catch (streamError: any) {
           console.error('>> STREAM RUNTIME ERROR:', streamError);
           sendUpdate('error', 0, streamError.message || 'Stream processing error');
-          controller.close();
+        } finally {
+          if (!cancelled) controller.close();
         }
       }
     });
