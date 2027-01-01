@@ -7,6 +7,7 @@ import { ResearchResult, NormalizedPaper } from '@archyve/shared';
 import { keyStore } from '@/lib/security/AIKeyStore';
 import { supabaseClient } from '@/lib/db/supabaseClient';
 import { ResearchHeader } from '@/components/research/ResearchHeader';
+import { PaperStatusLine } from '@/components/research/PaperStatusLine';
 import { SourceAbstract } from '@/components/research/SourceAbstract';
 import { SummarySection } from '@/components/research/SummarySection';
 import { ShouldIReadCard } from '@/components/research/ShouldIReadCard';
@@ -450,6 +451,7 @@ export default function ResearchDossierPage() {
             doi={paper.doi}
             url={paper.url}
           />
+          <PaperStatusLine doi={paper.doi} openedUrl={paperUrl} />
           <section role="status" className="border border-border rounded-2xl bg-card p-6 mb-10">
             <h2 className="text-sm font-semibold text-foreground">No AI assessment</h2>
             <p className="text-sm text-muted-foreground leading-relaxed mt-1.5 mb-4">{metadataNotice}</p>
@@ -554,6 +556,7 @@ export default function ResearchDossierPage() {
             doi={paper.doi}
             url={paper.url}
           />
+          <PaperStatusLine doi={paper.doi} openedUrl={paperUrl} />
 
           {/* Authenticated check gate card */}
           <div className="rounded-3xl bg-card border border-border p-8 shadow-xs space-y-6 text-center text-foreground relative overflow-hidden max-w-lg mx-auto">
@@ -619,6 +622,7 @@ export default function ResearchDossierPage() {
             doi={paper.doi}
             url={paper.url}
           />
+          <PaperStatusLine doi={paper.doi} openedUrl={paperUrl} />
 
           <SourceAbstract abstract={paper.abstract} />
 
@@ -693,6 +697,7 @@ export default function ResearchDossierPage() {
           doi={paper.doi}
           url={paper.url}
         />
+        <PaperStatusLine doi={paper.doi} openedUrl={paperUrl} />
 
         <SummarySection summary={result.summary} />
 
