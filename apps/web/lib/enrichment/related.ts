@@ -1,5 +1,6 @@
 import { NormalizedPaper } from '@archyve/shared';
 import { ENRICHMENT_CACHE } from './fetchCache';
+import { openAlexUrl } from './openAlexUrl';
 
 export interface RelatedPaperResult {
   title: string;
@@ -65,7 +66,7 @@ export async function fetchRelatedPapers(
     try {
       const cleanDoi = doi.trim();
       const url = `https://api.openalex.org/works/https://doi.org/${encodeURIComponent(cleanDoi)}`;
-      const response = await fetch(url, { headers, ...ENRICHMENT_CACHE, signal: AbortSignal.timeout(6500) });
+      const response = await fetch(openAlexUrl(url), { headers, ...ENRICHMENT_CACHE, signal: AbortSignal.timeout(6500) });
 
       if (response.ok) {
         const item = await response.json();
@@ -79,7 +80,7 @@ export async function fetchRelatedPapers(
 
           if (ids.length > 0) {
             const batchUrl = `https://api.openalex.org/works?filter=openalex:${ids.join('|')}`;
-            const batchRes = await fetch(batchUrl, { headers, ...ENRICHMENT_CACHE, signal: AbortSignal.timeout(6500) });
+            const batchRes = await fetch(openAlexUrl(batchUrl), { headers, ...ENRICHMENT_CACHE, signal: AbortSignal.timeout(6500) });
             if (batchRes.ok) {
               const batchData = await batchRes.json();
               if (batchData.results && Array.isArray(batchData.results)) {
@@ -99,7 +100,7 @@ export async function fetchRelatedPapers(
     try {
       const query = encodeURIComponent(title.toLowerCase().replace(/[^a-z0-9\s]/g, ''));
       const url = `https://api.openalex.org/works?filter=title.search:${query}&per_page=5`;
-      const response = await fetch(url, { headers, ...ENRICHMENT_CACHE, signal: AbortSignal.timeout(6500) });
+      const response = await fetch(openAlexUrl(url), { headers, ...ENRICHMENT_CACHE, signal: AbortSignal.timeout(6500) });
       if (response.ok) {
         const data = await response.json();
         if (data.results && Array.isArray(data.results)) {
