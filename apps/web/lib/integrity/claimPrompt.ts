@@ -108,12 +108,14 @@ Return JSON {"results":[{"n":1,"reasoning":"...","verdict":"...","difference":"n
 "explanation": one plain sentence for the author. For "differs", say what the claim says and what the paper says. For "partly", name what was not found.`;
 }
 
-/** The paper's own sentence or table row that a quote was taken from, allowing small copying slips by the model. */
+/** The paper's own sentence or table row that a quote was taken from, never the model's text. Small copying slips are allowed. */
 function findQuoted(quote: string, passages: Passage[]): { passage: Passage; sentence: string } | null {
   const wanted = comparable(quote);
   if (wanted.length < 12) return null;
-  const exact = passages.find((passage) => comparable(passage.text).includes(wanted));
-  if (exact) return { passage: exact, sentence: quote };
+  for (const passage of passages) {
+    const sentence = cutOut(passage.text, wanted);
+    if (sentence) return { passage, sentence };
+  }
   const quoted = new Set(words(quote));
   let best: { passage: Passage; sentence: string; score: number } | null = null;
   for (const passage of passages) {
@@ -125,6 +127,23 @@ function findQuoted(quote: string, passages: Passage[]): { passage: Passage; sen
     }
   }
   return best;
+}
+
+/**
+ * The whole sentence or sentences of the paper that hold the wanted words. The comparison skips signs and
+ * punctuation, so the model's own text could say "15%" or "p > 0.05" where the paper says "1.5%" or "p < 0.05".
+ */
+function cutOut(text: string, wanted: string): string | null {
+  const parts = text.includes(' | ') ? text.split(/\|\s*;\s*/) : splitSentences(text);
+  const at = parts.map(comparable).join('').indexOf(wanted);
+  if (at < 0) return null;
+  let end = 0;
+  const kept = parts.filter((part) => {
+    const start = end;
+    end += comparable(part).length;
+    return end > at && start < at + wanted.length;
+  });
+  return kept.join(' ').trim();
 }
 
 const comparable = (text: string) => text.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');

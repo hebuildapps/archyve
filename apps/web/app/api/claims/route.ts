@@ -41,7 +41,7 @@ export async function POST(req: NextRequest) {
   try {
     const answer = await askJson(provider, apiKey, model, buildClaimPrompt(claims, passages, paper.title), 600 + 370 * claims.length);
     return NextResponse.json({
-      paper: { title: paper.title, url: paper.url, read: paper.read, readAll: paper.read === 'full_text' && passages.length >= paper.passages.length + paper.tables.length },
+      paper: { title: paper.title, url: paper.url, doi: paper.doi, read: paper.read, readAll: paper.read === 'full_text' && passages.length >= paper.passages.length + paper.tables.length },
       results: readClaimAnswer(answer, claims, passages, paper.url),
     }, { headers: { 'Cache-Control': 'no-store' } });
   } catch (error) {

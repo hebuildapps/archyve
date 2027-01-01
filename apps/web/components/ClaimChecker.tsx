@@ -3,9 +3,10 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import type { ClaimResult, Verdict } from '@/lib/integrity/claimPrompt';
+import { PaperStatusLine } from '@/components/research/PaperStatusLine';
 import { keyStore } from '@/lib/security/AIKeyStore';
 
-type Answer = { paper: { title: string | null; url: string; read: 'full_text' | 'abstract'; readAll: boolean }; results: ClaimResult[] };
+type Answer = { paper: { title: string | null; url: string; doi: string | null; read: 'full_text' | 'abstract'; readAll: boolean }; results: ClaimResult[] };
 
 const LINK = 'text-brand-primary underline underline-offset-2';
 
@@ -36,7 +37,7 @@ function Result({ result, read }: { result: ClaimResult; read: 'full_text' | 'ab
       {result.explanation && <p className="mt-2 text-muted-foreground max-w-[68ch]">{result.explanation}</p>}
       {result.verdict === 'not_found' && (
         <p className="mt-0.5 text-muted-foreground max-w-[68ch]">
-          {read === 'abstract' ? 'The full text is not openly available, so the claim may still be in it.' : 'This can be a wrong citation, or a passage the search missed. Look in the paper before you change it.'}
+          {read === 'abstract' ? 'The full text could not be read here, so the claim may still be in it.' : 'This can be a wrong citation, or a passage the search missed. Look in the paper before you change it.'}
         </p>
       )}
     </li>
@@ -106,16 +107,18 @@ export function ClaimChecker() {
               <a href={answer.paper.url} target="_blank" rel="noopener noreferrer" className="hover:underline">{answer.paper.title ?? 'Cited paper'}</a>
             </h2>
             <p className="text-xs text-muted-foreground mt-1.5">
-              {answer.paper.read === 'abstract' ? 'Only the abstract was read, because the full text is not openly available.'
+              {answer.paper.read === 'abstract' ? 'Only the abstract was read. The full text could not be read here.'
                 : answer.paper.readAll ? 'The full text was read.' : 'The parts of the full text closest to your sentences were read, not all of it.'}
             </p>
-            <ul className="mt-4 divide-y divide-border border-y border-border">
+            <div className="mt-3 -mb-4"><PaperStatusLine doi={answer.paper.doi} openedUrl={answer.paper.url} /></div>
+            <ul className="divide-y divide-border border-y border-border">
               {answer.results.map((result, index) => <Result key={index} result={result} read={answer.paper.read} />)}
             </ul>
             <p className="text-xs text-muted-foreground leading-relaxed mt-5">
-              The quotes are the paper’s own words. The comments are written by an AI model and are often wrong: in our test on 120
-              published citations, the best model questioned about 1 in 5 fair ones and missed about 1 in 5 faulty ones. Read the
-              passage and decide yourself.
+              The quotes are cut from the paper. The comments are written by an AI model and are often wrong. We have not finished
+              testing the models offered here. On 120 published citations, a stronger one that is not offered here warned about 6 in 10
+              faulty ones and about 1 in 5 fair ones, so expect half of the warnings or more to be wrong. Read the passage and
+              decide yourself.
             </p>
           </section>
         )}

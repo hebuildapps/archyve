@@ -2,7 +2,7 @@ import { arxivIdFromDoi, bareDoi } from '../utils/doi';
 import { fetchArxivText, PaperText } from './arxivHtml';
 import { fetchEuropePmcText } from './europePmc';
 
-export type PaperRead = PaperText & { read: 'full_text' | 'abstract' };
+export type PaperRead = PaperText & { read: 'full_text' | 'abstract'; /** For the retraction check. */ doi: string | null };
 
 const SEARCH = 'https://www.ebi.ac.uk/europepmc/webservices/rest/search?format=json&resultType=core&pageSize=1&query=';
 const HEADERS = { 'User-Agent': 'ArchyveResearchAgent/2.0 (mailto:hello@archyve.app)' };
@@ -36,7 +36,7 @@ export async function findPaperText(input: string): Promise<PaperRead | 'not_a_p
   if (!id) return 'not_a_paper';
   if (id.arxiv) {
     const text = await fetchArxivText(id.arxiv);
-    return text ? { ...text, read: 'full_text' } : 'not_available';
+    return text ? { ...text, read: 'full_text', doi: `10.48550/arxiv.${id.arxiv}` } : 'not_available';
   }
   try {
     const query = id.pmcid ? `PMCID:${id.pmcid}` : `DOI:"${id.doi!.replace(/["\\]/g, '')}"`;
@@ -48,14 +48,14 @@ export async function findPaperText(input: string): Promise<PaperRead | 'not_a_p
     if (!record || (id.doi && bareDoi(record.doi) !== id.doi) || (id.pmcid && record.pmcid !== id.pmcid)) return 'not_available';
     if (record.pmcid && record.isOpenAccess === 'Y') {
       const text = await fetchEuropePmcText(record.pmcid);
-      if (text) return { ...text, read: 'full_text' };
+      if (text) return { ...text, read: 'full_text', doi: bareDoi(record.doi) };
     }
     const abstract = record.abstractText?.replace(/<[^<>]*>/g, ' ').replace(/\s+/g, ' ').trim();
     if (!abstract || abstract.length < 100) return 'not_available';
     return {
       url: record.doi ? `https://doi.org/${record.doi}` : `https://europepmc.org/article/PMC/${record.pmcid}`,
       title: record.title?.replace(/<[^<>]*>/g, '') ?? null,
-      passages: [{ section: 'Abstract', anchor: null, text: abstract, links: [] }], tables: [], titleLinks: [], read: 'abstract',
+      passages: [{ section: 'Abstract', anchor: null, text: abstract, links: [] }], tables: [], titleLinks: [], read: 'abstract', doi: bareDoi(record.doi),
     };
   } catch {
     return 'not_available';
