@@ -15,12 +15,16 @@ export interface Passage {
 
 export interface PaperText {
   url: string;
+  title: string | null;
   passages: Passage[];
+  /** Tables as text, one row after another. Kept apart because their cells are not sentences. */
+  tables: Passage[];
   /** Web addresses printed with the title and authors. */
   titleLinks: string[];
 }
 
 const MAX_HTML = 8_000_000;
+const MAX_TABLE = 2_000;
 
 /** Replaces each element that `open` starts and `close` ends, in one pass however malformed the page is. */
 function replaceBlocks(html: string, open: RegExp, close: string, replacement: (tag: string) => string): string {
@@ -47,6 +51,21 @@ function readable(html: string): string {
 }
 
 const linksIn = (html: string) => [...new Set([...html.matchAll(/\bhref="(https?:\/\/[^"<>]{1,2000})"/g)].map((link) => decodeHtmlEntities(link[1])))];
+
+/** Each table or figure caption with the cells that follow it. */
+function readTables(body: string): Passage[] {
+  const tables: Passage[] = [];
+  let from = 0;
+  for (const { 0: tag, index } of body.matchAll(/<figure\b[^<>]*\bltx_table\b[^<>]*>/g)) {
+    if (index < from) continue;
+    const end = body.indexOf('</figure>', index);
+    if (end === -1) break;
+    from = end;
+    const text = readable(body.slice(index, end).replace(/<\/t[dh]>/g, ' | ').replace(/<\/tr>/g, ' ; ')).slice(0, MAX_TABLE);
+    if (text.length >= 20) tables.push({ section: 'Table', anchor: tag.match(/\bid="([^"]+)"/)?.[1] ?? null, text, links: [] });
+  }
+  return tables;
+}
 
 /** The sentence that holds each link. A mark after the linked words shows where the link was, and is then removed. */
 function sentencesOfLinks(html: string, links: string[]): Record<string, string> {
@@ -108,7 +127,8 @@ export function parseArxivHtml(html: string, url: string): PaperText {
       passages.push({ section, anchor, text, links, ...(links.length > 0 ? { linkSentences: sentencesOfLinks(inner, links) } : {}) });
     }
   }
-  return { url, passages, titleLinks: linksIn(title) };
+  const heading = body.match(/<h1\b[^<>]*\bltx_title_document\b[^<>]*>([\s\S]{1,4000}?)<\/h1>/)?.[1];
+  return { url, title: heading ? readable(heading) : null, passages, tables: readTables(body), titleLinks: linksIn(title) };
 }
 
 /** Full text of an arXiv paper, or null when arXiv has no HTML version or does not answer. */
