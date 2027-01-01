@@ -7,7 +7,7 @@ import {
   setCachedResult,
 } from '@/lib/cache/redis';
 import { getStoredPaper, logAnalytics } from '@/lib/db/supabase';
-import { HIDDEN_ASSESSMENT } from '@/lib/ai/savedDossier';
+import { checkSavedDossier, HIDDEN_ASSESSMENT } from '@/lib/ai/savedDossier';
 import { fetchCrossrefMetadata } from '@/lib/enrichment/crossref';
 import { fetchOpenAlexMetadata, findDoiByTitleAndAuthor } from '@/lib/enrichment/openalex';
 import type { RegistryMiss } from '@/lib/enrichment/fetchCache';
@@ -68,12 +68,14 @@ export async function POST(req: NextRequest) {
 
           // 2. L1 Cache Lookup (Upstash Redis)
           console.log('>> Checking L1 Redis cache for key:', cacheKey);
-          const cachedDossier = await getCachedResult(cacheKey);
-          if (cachedDossier) {
+          const cached = await getCachedResult(cacheKey);
+          // An entry can be older than the checks that are in force now.
+          const cachedResult = cached && checkSavedDossier(cached.result, cached.paper);
+          if (cached && cachedResult) {
             console.log('>> L1 Redis Cache Hit!');
             const latencyMs = Date.now() - startTime;
             logAnalytics(null, trigger, true, latencyMs).catch(console.error);
-            sendUpdate('completed', 100, 'Loaded from cache.', cachedDossier);
+            sendUpdate('completed', 100, 'Loaded from cache.', { ...cached, result: cachedResult });
             controller.close();
             return;
           }
