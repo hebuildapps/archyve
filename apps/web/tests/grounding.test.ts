@@ -117,3 +117,9 @@ test('HTML codes in an abstract become plain characters', () => {
   assert.equal(plainText('The prediction showed&#xa0;that A&amp;B &#8804; 5 &lt; 6 &unknown; <i>x</i>'), 'The prediction showed that A&B ≤ 5 < 6 &unknown; x');
   assert.equal(plainText('&amp;lt; &#9999999;'), '&lt; &#9999999;');
 });
+
+test('an abstract full of broken tags costs no time', () => {
+  const started = Date.now();
+  plainText('<a'.repeat(200_000));
+  assert.ok(Date.now() - started < 500);
+});

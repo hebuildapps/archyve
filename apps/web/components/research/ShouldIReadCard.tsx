@@ -80,6 +80,9 @@ export function ShouldIReadCard({
           </div>
         </div>
       </div>
+      <p className="mt-5 text-xs text-muted-foreground">
+        An opinion the AI formed from the abstract. The score, difficulty and reading time are estimates.
+      </p>
     </div>
   );
 }

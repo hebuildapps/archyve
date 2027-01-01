@@ -15,7 +15,7 @@ const ABBREVIATION = /(?:\b(?:et al|e\.g|i\.e|approx|figs?|eqs?|sec|refs?|nos?|v
 const LIST_MARKER = /^\s*(?:\(?\d{1,2}[.)]|[-•*])\s+/;
 
 export function plainText(value?: string | null): string {
-  return decodeHtmlEntities(value?.replace(/<\/?[a-z][^>]*>/gi, ' ') ?? '').replace(/\s+/g, ' ').trim();
+  return decodeHtmlEntities(value?.replace(/<\/?[a-z][^<>]*>/gi, ' ') ?? '').replace(/\s+/g, ' ').trim();
 }
 
 export function splitSentences(text: string): string[] {
