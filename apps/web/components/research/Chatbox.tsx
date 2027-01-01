@@ -87,7 +87,7 @@ export function Chatbox({
     if (typeof window !== 'undefined') {
       const prov = keyStore.getProvider();
       const stored = keyStore.getModel(prov);
-      const matched = BYOK_MODELS.find((m) => m.id === stored || m.provider === prov);
+      const matched = BYOK_MODELS.find((m) => m.id === stored) ?? BYOK_MODELS.find((m) => m.provider === prov);
       if (matched) return matched.id;
     }
     return DEFAULT_BYOK_MODEL;

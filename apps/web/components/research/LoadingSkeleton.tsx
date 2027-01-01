@@ -35,7 +35,7 @@ export function LoadingSkeleton({
   const clampedPercent = Math.min(Math.max(computedPercent, 0), 100);
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-[#0d0d0f] select-none">
+    <div className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-background select-none">
       {/* Centered Composition */}
       <div className="flex flex-col items-center">
         {/* Archyve Brand Emblem */}
@@ -48,20 +48,20 @@ export function LoadingSkeleton({
         </div>
 
         {/* Thin Horizontal Progress Line */}
-        <div className="mt-5 w-[160px] h-[1.5px] bg-white/[0.08] rounded-full overflow-hidden">
+        <div className="mt-5 w-[160px] h-[1.5px] bg-border rounded-full overflow-hidden">
           <div
-            className="h-full bg-[#B7FF38]/35 rounded-full transition-all duration-300 ease-out"
+            className="h-full bg-brand-primary/70 rounded-full transition-all duration-300 ease-out"
             style={{ width: `${clampedPercent}%` }}
           />
         </div>
 
         {/* Understated Typography & Sub-state Feedback */}
         <div className="mt-2.5 flex flex-col items-center gap-1">
-          <p className="text-[11px] font-normal tracking-[-0.01em] text-[#636369] font-sans">
+          <p className="text-[11px] font-normal tracking-[-0.01em] text-muted-foreground font-sans">
             Loading…
           </p>
           {statusMessage && statusMessage !== 'Loading…' && (
-            <p className="text-[10px] font-normal tracking-tight text-[#8e8e93] font-sans transition-all duration-300">
+            <p className="text-[10px] font-normal tracking-tight text-muted-foreground font-sans transition-all duration-300">
               {statusMessage}
             </p>
           )}
