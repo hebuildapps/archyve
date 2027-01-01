@@ -59,6 +59,31 @@ export interface S3UploadResult {
   isMockFallback?: boolean;
 }
 
+function bucketName(): string {
+  return process.env.AWS_S3_BUCKET_NAME || process.env.S3_BUCKET_NAME || process.env.R2_BUCKET_NAME || 'archyve-assistant-uploads';
+}
+
+/** Public address that uploaded images are read from. */
+function uploadBaseUrl(bucket: string): string {
+  const domain = process.env.S3_PUBLIC_URL || process.env.R2_PUBLIC_URL || process.env.NEXT_PUBLIC_S3_URL;
+  if (domain) return domain.replace(/\/$/, '');
+  const endpoint = process.env.S3_ENDPOINT || process.env.AWS_S3_ENDPOINT || process.env.R2_ENDPOINT;
+  if (endpoint) return `${endpoint.replace(/\/$/, '')}/${bucket}`;
+  return `https://${bucket}.s3.${process.env.AWS_REGION || process.env.S3_REGION || 'auto'}.amazonaws.com`;
+}
+
+/** Whether an address is an image uploaded through this site, so the server never fetches one a caller made up. */
+export function isUploadedImage(url: string): boolean {
+  if (!isS3Configured()) return false;
+  try {
+    const wanted = new URL(url);
+    const base = new URL(`${uploadBaseUrl(bucketName())}/archyve-assistant/`);
+    return wanted.origin === base.origin && wanted.pathname.startsWith(base.pathname);
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Uploads an image to AWS S3 bucket.
  * If AWS S3 credentials are not yet configured in the environment,
@@ -82,21 +107,7 @@ export async function uploadImageToS3(
 
   const cleanFilename = originalFilename.replace(/[^a-zA-Z0-9.-]/g, '_');
   const s3Key = `archyve-assistant/${Date.now()}-${cleanFilename}`;
-  const bucket =
-    process.env.AWS_S3_BUCKET_NAME ||
-    process.env.S3_BUCKET_NAME ||
-    process.env.R2_BUCKET_NAME ||
-    'archyve-assistant-uploads';
-  const region = process.env.AWS_REGION || process.env.S3_REGION || 'auto';
-  const endpoint =
-    process.env.S3_ENDPOINT ||
-    process.env.AWS_S3_ENDPOINT ||
-    process.env.R2_ENDPOINT;
-  const publicUrlDomain =
-    process.env.S3_PUBLIC_URL ||
-    process.env.R2_PUBLIC_URL ||
-    process.env.NEXT_PUBLIC_S3_URL;
-
+  const bucket = bucketName();
   if (!isS3Configured()) {
     console.warn(
       '[S3 / R2] S3 credentials or bucket name not detected in environment. Using base64 fallback mode.'
@@ -127,16 +138,7 @@ export async function uploadImageToS3(
 
   await client.send(command);
 
-  let s3Url: string;
-  if (publicUrlDomain) {
-    const domain = publicUrlDomain.replace(/\/$/, '');
-    s3Url = `${domain}/${s3Key}`;
-  } else if (endpoint) {
-    const cleanEndpoint = endpoint.replace(/\/$/, '');
-    s3Url = `${cleanEndpoint}/${bucket}/${s3Key}`;
-  } else {
-    s3Url = `https://${bucket}.s3.${region}.amazonaws.com/${s3Key}`;
-  }
+  const s3Url = `${uploadBaseUrl(bucket)}/${s3Key}`;
 
   return {
     s3Url,

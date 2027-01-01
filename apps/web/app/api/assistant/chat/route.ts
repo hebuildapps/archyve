@@ -8,7 +8,7 @@ import {
   formatGeminiContents,
 } from '@/lib/ai/assistant';
 import { chatUnavailable } from '@/lib/ai/chatUnavailable';
-import { assertProviderOk, toProviderError } from '@/lib/ai/providerError';
+import { assertProviderOk, PROVIDER_TIMEOUT_MS, ProviderError, toProviderError } from '@/lib/ai/providerError';
 import { DossierContextData } from '@/lib/aws/bedrock';
 
 export const dynamic = 'force-dynamic';
@@ -43,13 +43,11 @@ export async function POST(req: NextRequest) {
     const modelMeta = getModelById(selectedModelId);
     const targetProvider = provider || modelMeta.provider || (selectedModelId.startsWith('gemini') ? 'gemini' : 'groq');
 
-    // Extract API key from client body, custom headers, or server environment
+    // Only the reader's own key is used. Chat needs no account, so a key of ours would be open to anyone.
     const headerKey =
       req.headers.get('x-ai-key') ||
       (targetProvider === 'gemini' ? req.headers.get('x-gemini-key') : req.headers.get('x-groq-key'));
-    const envKey =
-      targetProvider === 'gemini' ? process.env.GEMINI_API_KEY : process.env.GROQ_API_KEY;
-    const effectiveApiKey = (clientApiKey || headerKey || envKey || '').trim();
+    const effectiveApiKey = (clientApiKey || headerKey || '').trim();
 
     const systemPrompt = buildAssistantSystemPrompt(dossier);
 
@@ -70,6 +68,7 @@ export async function POST(req: NextRequest) {
             temperature: 0.6,
             max_completion_tokens: 2048,
           }),
+          signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
         });
 
         await assertProviderOk(groqRes);
@@ -84,6 +83,7 @@ export async function POST(req: NextRequest) {
           async start(controller) {
             const reader = groqBody.getReader();
             let buffer = '';
+            let answered = false;
 
             try {
               while (true) {
@@ -104,6 +104,7 @@ export async function POST(req: NextRequest) {
                     const parsed = JSON.parse(dataStr);
                     const delta = parsed.choices?.[0]?.delta?.content;
                     if (delta) {
+                      answered = true;
                       controller.enqueue(encoder.encode(delta));
                     }
                   } catch {
@@ -111,6 +112,8 @@ export async function POST(req: NextRequest) {
                   }
                 }
               }
+              // A blocked or failed answer arrives as a normal stream with no text in it.
+              if (!answered) controller.enqueue(encoder.encode(chatUnavailable(new ProviderError('invalid_output'))));
               controller.close();
             } catch (streamErr) {
               console.error('Error reading Groq stream:', streamErr);
@@ -152,6 +155,7 @@ export async function POST(req: NextRequest) {
               maxOutputTokens: 2048,
             },
           }),
+          signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
         });
 
         await assertProviderOk(geminiRes);
@@ -166,6 +170,7 @@ export async function POST(req: NextRequest) {
           async start(controller) {
             const reader = geminiBody.getReader();
             let buffer = '';
+            let answered = false;
 
             try {
               while (true) {
@@ -187,6 +192,7 @@ export async function POST(req: NextRequest) {
                     if (Array.isArray(parts)) {
                       for (const part of parts) {
                         if (part.text) {
+                          answered = true;
                           controller.enqueue(encoder.encode(part.text));
                         }
                       }
@@ -196,6 +202,8 @@ export async function POST(req: NextRequest) {
                   }
                 }
               }
+              // A blocked or failed answer arrives as a normal stream with no text in it.
+              if (!answered) controller.enqueue(encoder.encode(chatUnavailable(new ProviderError('invalid_output'))));
               controller.close();
             } catch (streamErr) {
               console.error('Error reading Gemini stream:', streamErr);

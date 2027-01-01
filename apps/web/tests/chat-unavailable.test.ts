@@ -46,3 +46,34 @@ test('the model is told about code links that exist, and about the limits of wha
   assert.ok(!prompt.includes('undefined'));
   assert.match(prompt, /not the full paper/);
 });
+
+test('an empty answer is reported, not shown as a blank message', async (t) => {
+  const reply = 'Your AI provider did not answer this question. Please try again.';
+  t.mock.method(globalThis, 'fetch', async () => new Response('data: {"candidates":[{"finishReason":"SAFETY"}]}\n\n'));
+  assert.equal(await ask({ messages: questions[0], apiKey: 'k', provider: 'gemini' }), reply);
+  t.mock.method(globalThis, 'fetch', async () => new Response('data: {"error":{"message":"x"}}\n\ndata: [DONE]\n\n'));
+  assert.equal(await ask({ messages: questions[0], apiKey: 'k' }), reply);
+});
+
+test('a key of the site is never used for a visitor', async (t) => {
+  process.env.GROQ_API_KEY = 'site-key';
+  const call = t.mock.method(globalThis, 'fetch', async () => new Response(''));
+  assert.match(await ask({ messages: questions[0] }), /Add an AI key/);
+  assert.equal(call.mock.callCount(), 0);
+  delete process.env.GROQ_API_KEY;
+});
+
+test('the server fetches only images uploaded through the site', async (t) => {
+  Object.assign(process.env, { S3_ACCESS_KEY_ID: 'a', S3_SECRET_ACCESS_KEY: 'b', S3_BUCKET_NAME: 'c', S3_PUBLIC_URL: 'https://img.example.org' });
+  const fetched: string[] = [];
+  t.mock.method(globalThis, 'fetch', async (url: string) => {
+    fetched.push(String(url));
+    return String(url).includes('googleapis') ? new Response('data: {"candidates":[{"content":{"parts":[{"text":"ok"}]}}]}\n\n') : new Response('x');
+  });
+  for (const url of ['http://169.254.169.254/latest/meta-data', 'https://img.example.org.evil.test/archyve-assistant/1.png',
+    'https://img.example.org/archyve-assistant/../private/1.png', 'https://img.example.org/archyve-assistant/1.png']) {
+    await ask({ messages: [{ role: 'user', content: 'a', image: { url, name: 'a.png' } }], apiKey: 'k', provider: 'gemini' });
+  }
+  assert.deepEqual(fetched.filter((url) => !url.includes('googleapis')), ['https://img.example.org/archyve-assistant/1.png']);
+  for (const name of ['S3_ACCESS_KEY_ID', 'S3_SECRET_ACCESS_KEY', 'S3_BUCKET_NAME', 'S3_PUBLIC_URL']) delete process.env[name];
+});

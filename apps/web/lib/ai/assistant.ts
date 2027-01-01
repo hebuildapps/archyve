@@ -1,4 +1,5 @@
 import { DossierContextData } from '../aws/bedrock';
+import { isUploadedImage } from '../aws/s3';
 
 export interface BYOKModel {
   id: string;
@@ -288,9 +289,9 @@ export async function formatGeminiContents(
               },
             });
           }
-        } else {
+        } else if (isUploadedImage(imgUrl)) {
           // Fetch hosted S3/R2 image and convert to base64
-          const res = await fetch(imgUrl);
+          const res = await fetch(imgUrl, { redirect: 'error', signal: AbortSignal.timeout(10_000) });
           if (res.ok) {
             const arrayBuffer = await res.arrayBuffer();
             const base64 = Buffer.from(arrayBuffer).toString('base64');
