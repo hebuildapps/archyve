@@ -16,7 +16,7 @@ const HOSTS: Record<string, StatedLink['type']> = {
 // The authors offering something, as opposed to naming a tool they used.
 const OFFERED = /\b(?:available|released|accessible|open-?sourced|hosted|deposited|archived)\b[^.]{0,80}\b(?:at|from|in|on|under|via|through)\b|\b(?:is|are|can be|may be) (?:also )?(?:found|downloaded|accessed) (?:at|from|in|on|here|via)\b|\bwe\s+(?:\w+\s+){0,3}(?:release|open-?source|publish|share|make)\b|\bour\s+(?:\w+\s+){0,3}(?:code(?:base)?|implementation|repository|repo|package|dataset|data|models?|benchmark|toolkit|library|website)\b|\b(?:code|data|dataset|model|project)s?(?:\s+(?:page|repo(?:sitory)?|link|website))?(?:\s+(?:and|&)\s+\w+)?\s*(?:availability|:|at\b)/i;
 const AVAILABILITY = /\b(?:code|data|software|materials?|artifacts?)\b.*\bavailab|\bopen science\b|\breproducibility\b/i;
-const BORROWED = /(?<!\b(?:code|data|scripts?|software|models?|prompts?)(?: that)? )\bwe (?:use|used|adopt|adopted|follow|followed|employ|employed|build on|adapt|adapted)\b|\b(?:provided by|official (?:implementation|code|repository) (?:of|from|provided|released)|their (?:\w+ )?(?:code|implementation|official|repository|public)|based on the (?:code|implementation))\b/i;
+const BORROWED = /(?<!\b(?:code|data|scripts?|software|models?|prompts?)(?: that)? )\bwe (?:use|used|adopt|adopted|follow|followed|employ|employed|build on|adapt|adapted)\b|\b(?:provided by|official (?:implementation|code|repository) (?:of|from|provided|released)|their (?:\w+ )?(?:code|implementation|official|repository|public)|(?:based|built) (?:on|upon) the (?:[\w-]+ ){0,4}(?:code|implementation|repository))\b/i;
 
 const ON_TITLE_PAGE = 'Given on the title page of the paper.';
 
@@ -50,7 +50,7 @@ export function findStatedCode(paper: PaperText): StatedLink[] {
     const target = tidy(link);
     if (target) found.set(target.url.toLowerCase(), { ...target, sentence: ON_TITLE_PAGE });
   }
-  for (const [index, { section, text, links }] of paper.passages.entries()) {
+  for (const [index, { section, text, links, linkSentences }] of paper.passages.entries()) {
     const written = [...text.matchAll(/(?:https?:\/\/)?(?:www\.)?(?:github|gitlab|huggingface|zenodo|osf|figshare|bitbucket|codeberg|datadryad|kaggle|doi)\.(?:com|co|org|io)\/[^\s,;)\]}]+/gi)]
       .map(([link]) => (link.startsWith('http') ? link : `https://${link}`));
     for (const link of [...links, ...written]) {
@@ -60,11 +60,12 @@ export function findStatedCode(paper: PaperText): StatedLink[] {
       const sentences = splitSentences(text);
       const at = sentences.findIndex((sentence) => sentence.toLowerCase().includes(target.name.toLowerCase()));
       // A footnote often holds only the address, so the sentence before it gives the meaning.
-      const own = sentences[at] ?? (sentences.length === 1 ? text : null);
-      const bare = (own ?? text).replace(/https?:\/\/\S+/g, '').replace(/[^\p{L}]+/gu, ' ').trim().length < 12;
-      const sentence = bare ? [splitSentences(paper.passages[index - 1]?.text ?? '').at(-1), own ?? text].filter(Boolean).join(' ')
-        : own ?? sentences.find((candidate) => OFFERED.test(candidate)) ?? null;
-      if (!sentence || BORROWED.test(sentence) || (CREDITED.test(sentence) && !OWN.test(sentence)) || !(OFFERED.test(sentence) || AVAILABILITY.test(section))) continue;
+      const own = sentences[at] ?? linkSentences?.[link] ?? (sentences.length === 1 ? text : null);
+      // Without the sentence that holds the link, nothing shown would be what the paper says about it.
+      if (!own) continue;
+      const bare = own.replace(/https?:\/\/\S+/g, '').replace(/[^\p{L}]+/gu, ' ').trim().length < 12;
+      const sentence = bare ? [splitSentences(paper.passages[index - 1]?.text ?? '').at(-1), own].filter(Boolean).join(' ') : own;
+      if (BORROWED.test(sentence) || (CREDITED.test(sentence) && !OWN.test(sentence)) || !(OFFERED.test(sentence) || AVAILABILITY.test(section))) continue;
       found.set(target.url.toLowerCase(), { ...target, sentence: sentence.slice(0, 400) });
     }
   }

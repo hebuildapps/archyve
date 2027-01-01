@@ -117,7 +117,7 @@ function findQuoted(quote: string, passages: Passage[]): { passage: Passage; sen
   const quoted = new Set(words(quote));
   let best: { passage: Passage; sentence: string; score: number } | null = null;
   for (const passage of passages) {
-    for (const sentence of passage.text.includes(' ; ') ? passage.text.split(' ; ') : splitSentences(passage.text)) {
+    for (const sentence of passage.text.includes(' | ') ? passage.text.split(/\|\s*;\s*/) : splitSentences(passage.text)) {
       const own = new Set(words(sentence));
       const shared = [...quoted].filter((word) => own.has(word)).length;
       const score = (2 * shared) / (quoted.size + own.size);
