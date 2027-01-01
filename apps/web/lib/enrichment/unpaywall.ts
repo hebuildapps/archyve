@@ -16,7 +16,7 @@ export async function checkUnpaywallOpenAccess(doi: string): Promise<OpenAccessR
   const url = `https://api.unpaywall.org/v2/${encodeURIComponent(cleanDoi)}?email=${encodeURIComponent(email)}`;
 
   try {
-    const response = await fetch(url, ENRICHMENT_CACHE);
+    const response = await fetch(url, { ...ENRICHMENT_CACHE, signal: AbortSignal.timeout(6500) });
     if (!response.ok) {
       return { available: false, sourceName: null, url: null };
     }
