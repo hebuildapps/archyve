@@ -7,6 +7,7 @@ import {
   setCachedResult,
 } from '@/lib/cache/redis';
 import { getStoredPaper, logAnalytics } from '@/lib/db/supabase';
+import { checkSavedDossier, HIDDEN_ASSESSMENT } from '@/lib/ai/savedDossier';
 import { fetchCrossrefMetadata } from '@/lib/enrichment/crossref';
 import { fetchOpenAlexMetadata, findDoiByTitleAndAuthor } from '@/lib/enrichment/openalex';
 import type { RegistryMiss } from '@/lib/enrichment/fetchCache';
@@ -37,6 +38,8 @@ export async function POST(req: NextRequest) {
     }
     
     const requestData = parseResult.data;
+    // Set by the button that asks for a new assessment in place of a hidden one. It never skips a good one.
+    const replaceHidden = body?.replaceHidden === true;
     const { url, trigger } = requestData;
     
     const adapter = getAdapterForUrl(url);
@@ -70,12 +73,14 @@ export async function POST(req: NextRequest) {
 
           // 2. L1 Cache Lookup (Upstash Redis)
           console.log('>> Checking L1 Redis cache for key:', cacheKey);
-          const cachedDossier = await getCachedResult(cacheKey);
-          if (cachedDossier) {
+          const cached = await getCachedResult(cacheKey);
+          // An entry can be older than the checks that are in force now.
+          const cachedResult = cached && checkSavedDossier(cached.result, cached.paper);
+          if (cached && cachedResult) {
             console.log('>> L1 Redis Cache Hit!');
             const latencyMs = Date.now() - startTime;
             logAnalytics(null, trigger, true, latencyMs).catch(console.error);
-            sendUpdate('completed', 100, 'Loaded from cache.', cachedDossier);
+            sendUpdate('completed', 100, 'Loaded from cache.', { ...cached, result: cachedResult });
             controller.close();
             return;
           }
@@ -84,9 +89,14 @@ export async function POST(req: NextRequest) {
           // 3. L2 Cache Lookup (Supabase Database)
           console.log('>> Checking L2 Supabase DB...');
           const dbRecord = await getStoredPaper(url, urlIdentifiers.doi);
-          if (dbRecord) {
+          if (dbRecord && !dbRecord.result && !replaceHidden) {
+            sendUpdate('metadata_only', 100, HIDDEN_ASSESSMENT, { paper: dbRecord.paper, reason: 'hidden_assessment' });
+            controller.close();
+            return;
+          }
+          if (dbRecord?.result) {
             console.log('>> L2 Supabase DB Hit! Caching result to Redis...');
-            setCachedResult(cacheKey, dbRecord).catch(console.error);
+            setCachedResult(cacheKey, { ...dbRecord, result: dbRecord.result }).catch(console.error);
             const latencyMs = Date.now() - startTime;
             logAnalytics(null, trigger, true, latencyMs).catch(console.error);
             sendUpdate('completed', 100, 'Loaded from database.', dbRecord);
@@ -177,9 +187,14 @@ export async function POST(req: NextRequest) {
           // The scrape can reveal a DOI or canonical URL the request did not carry. Check the
           // database again under those before sending the client on to a full AI generation.
           const storedMatch = await getStoredPaper(validatedPaper.url, validatedPaper.doi);
-          if (storedMatch) {
+          if (storedMatch && !storedMatch.result && !replaceHidden) {
+            sendUpdate('metadata_only', 100, HIDDEN_ASSESSMENT, { paper: storedMatch.paper, reason: 'hidden_assessment' });
+            controller.close();
+            return;
+          }
+          if (storedMatch?.result) {
             console.log('>> L2 Supabase DB Hit under resolved identifiers. Skipping generation.');
-            setCachedResult(cacheKey, storedMatch).catch(console.error);
+            setCachedResult(cacheKey, { ...storedMatch, result: storedMatch.result }).catch(console.error);
             logAnalytics(null, trigger, true, Date.now() - startTime).catch(console.error);
             sendUpdate('completed', 100, 'Loaded from database.', storedMatch);
             controller.close();

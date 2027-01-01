@@ -33,6 +33,9 @@ export default function ResearchDossierPage() {
   // Page states
   const [loading, setLoading] = useState(true);
   const [metadataNotice, setMetadataNotice] = useState<string | null>(null);
+  const [metadataReason, setMetadataReason] = useState<string | null>(null);
+  // The link whose hidden assessment the reader chose to replace. Another paper needs its own choice.
+  const [replaceFor, setReplaceFor] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [showFeedbackToast, setShowFeedbackToast] = useState(false);
   const [screenshot, setScreenshot] = useState<string | null>(null);
@@ -172,6 +175,7 @@ export default function ResearchDossierPage() {
             source: 'unknown',
             trigger,
             timestamp: new Date().toISOString(),
+            replaceHidden: replaceFor === paperUrl,
           }),
           signal: controller.signal,
         });
@@ -192,6 +196,7 @@ export default function ResearchDossierPage() {
           if (isMounted && chunk.status === 'metadata_only' && chunk.data?.paper) {
             setPaper(chunk.data.paper);
             setMetadataNotice(chunk.message || 'Only metadata is available.');
+            setMetadataReason(chunk.data.reason ?? null);
             setIsNewPaper(false);
             setLoading(false);
             return;
@@ -288,7 +293,7 @@ export default function ResearchDossierPage() {
       isMounted = false;
       controller.abort();
     };
-  }, [paperUrl]);
+  }, [paperUrl, replaceFor]);
 
   // Authenticated Generation Flow (resuming after checkpoint gate)
   useEffect(() => {
@@ -345,6 +350,7 @@ export default function ResearchDossierPage() {
           if (isMounted && chunk.status === 'metadata_only' && chunk.data?.paper) {
             setPaper(chunk.data.paper);
             setMetadataNotice(chunk.message || 'Only metadata is available.');
+            setMetadataReason(chunk.data.reason ?? null);
             setIsNewPaper(false);
             setLoading(false);
             return;
@@ -460,9 +466,20 @@ export default function ResearchDossierPage() {
             <h2 className="text-sm font-semibold text-foreground">No AI assessment</h2>
             <p className="text-sm text-muted-foreground leading-relaxed mt-1.5 mb-4">{metadataNotice}</p>
             <div className="flex items-center gap-3">
-              <button onClick={() => window.location.reload()} className="btn-primary">Retry</button>
-              <button onClick={() => router.push('/settings')} className="btn-ghost">Settings</button>
+              {metadataReason === 'missing_abstract' ? (
+                <a href={paper.url} target="_blank" rel="noopener noreferrer" className="btn-primary">Open publisher page</a>
+              ) : metadataReason === 'hidden_assessment' ? (
+                <button onClick={() => setReplaceFor(paperUrl)} className="btn-primary">Generate a new assessment</button>
+              ) : (
+                <>
+                  <button onClick={() => window.location.reload()} className="btn-primary">Retry</button>
+                  <button onClick={() => router.push('/settings')} className="btn-ghost">Settings</button>
+                </>
+              )}
             </div>
+            {metadataReason === 'hidden_assessment' && (
+              <p className="text-xs text-muted-foreground mt-3">It is written from the abstract with your own AI key. Nothing is sent until you choose this.</p>
+            )}
           </section>
           <SourceAbstract abstract={paper.abstract} />
         </div>
