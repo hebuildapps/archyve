@@ -109,7 +109,7 @@ export async function POST(req: NextRequest) {
             console.error('>> Scraper returned null paper!');
             sendUpdate('error', 0, adapter instanceof DoiAdapter
               ? 'No matching DOI record was returned by Crossref or OpenAlex. Check the DOI, retry later or paste the publisher link.'
-              : `Failed to scrape paper metadata using adapter: ${adapter.name}`);
+              : 'No paper was found at this link. Check that it opens one paper and not a journal or a search page, or paste the DOI.');
             controller.close();
             return;
           }
