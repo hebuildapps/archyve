@@ -115,8 +115,8 @@ export const SUPPORTED_ADAPTERS: AdapterOption[] = [
   {
     id: 'biorxiv',
     name: 'bioRxiv DOI',
-    sampleUrl: 'https://www.biorxiv.org/content/10.1101/2024.09.14.613032v1',
-    displayUrl: 'www.biorxiv.org/content/10.1101/2024.09.14.613032v1',
+    sampleUrl: 'https://www.biorxiv.org/content/10.1101/2024.10.18.619098v1',
+    displayUrl: 'www.biorxiv.org/content/10.1101/2024.10.18.619098v1',
     bgColor: '#71331c',
     fgColor: '#ffd1a4',
   },
