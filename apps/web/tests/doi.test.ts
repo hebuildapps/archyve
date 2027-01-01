@@ -4,12 +4,13 @@ import { fetchOpenAlexMetadata } from '../lib/enrichment/openalex';
 import { getAdapterForUrl, DoiAdapter } from '../lib/adapters';
 import { getTitleSimilarity, validateAndMergeMetadata } from '../lib/enrichment/validation';
 import { bareDoi } from '../lib/utils/doi';
+import { readPaperLink } from '../lib/utils/paperLink';
 import { SUPPORTED_ADAPTERS } from '../lib/adapters/config';
 
 test('DOI links resolve only to the requested record', async () => {
   const doi = '10.1038/s41586-020-2649-2';
   const url = 'https://doi.org/' + doi;
-  for (const sample of SUPPORTED_ADAPTERS) assert.ok(getAdapterForUrl(sample.sampleUrl), sample.sampleUrl);
+  for (const sample of SUPPORTED_ADAPTERS) assert.ok(getAdapterForUrl(readPaperLink(sample.sampleUrl)), sample.sampleUrl);
   const adapter = getAdapterForUrl(url);
   assert.ok(adapter instanceof DoiAdapter);
   assert.equal(adapter.parseUrl('https://dx.doi.org/' + encodeURIComponent(doi) + '?utm=x').doi, doi);

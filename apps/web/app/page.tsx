@@ -201,10 +201,10 @@ export default function Home() {
             />
           </div>
           <h1 className="text-4xl sm:text-5xl font-serif font-medium tracking-tight sm:tracking-[-0.035em] text-foreground leading-[1.12]">
-            Check your references before you submit.
+            Research intelligence layer.
           </h1>
           <p className="text-sm font-sans text-muted-foreground max-w-md mx-auto leading-relaxed">
-            Find retractions, mismatched DOIs, and references that need a closer look. Paste a paper link to inspect a source on its own.
+            Find retractions, mismatched DOIs, and references that need a closer look. Analyze publisher pages and read saved assessments without an account. Sign in to generate a new assessment.
           </p>
         </div>
 
