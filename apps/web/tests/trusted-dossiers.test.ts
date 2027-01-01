@@ -67,6 +67,17 @@ test('only a paper record this site signed is saved for other readers', async (t
   assert.doesNotThrow(() => signPaper({ ...paper, authors: [null] } as never), 'an odd field from a publisher does not end the lookup');
 });
 
+test('a signature ends after a day and its date cannot be changed', async (t) => {
+  const { isSignedPaper, signPaper } = await import('../lib/security/paperSignature');
+  const { signature } = signPaper(paper);
+  assert.equal(isSignedPaper(paper, signature), true);
+  const later = `${Number(signature!.slice(0, 13)) + 9e9}${signature!.slice(13)}`;
+  assert.equal(isSignedPaper(paper, later), false);
+  const now = Date.now();
+  t.mock.method(Date, 'now', () => now + 25 * 3600_000);
+  assert.equal(isSignedPaper(paper, signature), false);
+});
+
 test('an image is stored only for a signed-in reader', async () => {
   const { POST } = await import('../app/api/assistant/upload/route');
   const form = new FormData();
