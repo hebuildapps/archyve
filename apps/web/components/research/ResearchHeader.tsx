@@ -22,8 +22,8 @@ export function ResearchHeader({
 }: ResearchHeaderProps) {
   return (
     <header className="border-b border-border/80 pb-8 mb-8">
-      <div className="flex items-start justify-between gap-4 mb-4">
-        <h1 className="text-3xl sm:text-4xl font-serif font-medium tracking-tight text-foreground leading-[1.2]">
+      <div className="flex flex-col-reverse items-start gap-3 sm:flex-row sm:justify-between sm:gap-4 mb-4">
+        <h1 className="min-w-0 break-words text-2xl sm:text-4xl font-serif font-medium tracking-tight text-foreground leading-[1.2]">
           {title}
         </h1>
         <a

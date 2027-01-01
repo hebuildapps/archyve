@@ -93,7 +93,7 @@ export function RelatedResourcesSection({
               const Content = (
                 <div className="flex items-start justify-between gap-4">
                   <div className="space-y-1.5 min-w-0 flex-1">
-                    {paper.relationship && (
+                    {paper.relationship && paper.relationship !== 'Related work via scholarly citation graph' && (
                       <span className="inline-block text-[10px] font-mono uppercase tracking-wider text-brand-primary bg-highlight-glow/20 border border-brand-primary/20 px-2 py-0.5 rounded">
                         {paper.relationship}
                       </span>

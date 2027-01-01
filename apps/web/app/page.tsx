@@ -174,7 +174,7 @@ export default function Home() {
                   <span className="hidden sm:inline font-mono text-[11px] text-muted-foreground">{userEmail}</span>
                   <button
                     onClick={handleLogout}
-                    className="flex items-center gap-1 font-semibold text-rose-600 hover:text-rose-700 ml-1 transition-colors"
+                    className="flex items-center gap-1 font-semibold text-rose-600 dark:text-rose-300 hover:text-rose-700 ml-1 transition-colors"
                   >
                     <LogOut className="w-3 h-3" />
                     <span>Log Out</span>
@@ -220,7 +220,7 @@ export default function Home() {
             Research intelligence layer.
           </h1>
           <p className="text-sm font-sans text-muted-foreground max-w-md mx-auto leading-relaxed">
-            Analyze publisher pages instantly. Existing corpus is free to read anonymously. New generations require account login .
+            Reading saved papers is free without an account. Sign in to add a new one.
           </p>
         </div>
 
@@ -266,7 +266,7 @@ export default function Home() {
               <div className="flex items-center gap-2 text-brand-primary">
                 <History className="w-4 h-4 text-brand-primary" />
                 <h2 className="text-xs font-mono uppercase tracking-wider font-semibold">
-                  Your Workspace Recent History
+                  Recently added papers
                 </h2>
               </div>
             </div>
@@ -307,7 +307,7 @@ export default function Home() {
               </div>
             ) : (
               <p className="text-xs text-muted-foreground font-mono leading-relaxed">
-                No recent searches. Paste a URL to start generating your research corpus.
+                No papers yet. Paste a link above to add the first.
               </p>
             )}
           </div>
@@ -322,11 +322,11 @@ export default function Home() {
             <div className="flex items-center gap-1.5 text-brand-primary">
               <BookOpen className="w-3.5 h-3.5" />
               <h3 className="text-xs font-mono uppercase tracking-wider font-semibold">
-                Adapter Scrape
+                Paper links
               </h3>
             </div>
             <p className="text-xs text-muted-foreground leading-relaxed">
-              Detects and parses specific identifiers from IEEE Xplore, ScienceDirect, Springer, JSTOR, and arXiv URLs.
+              Reads links from IEEE Xplore, ScienceDirect, Springer, JSTOR, PubMed and arXiv, and any DOI.
             </p>
           </div>
 
@@ -334,11 +334,11 @@ export default function Home() {
             <div className="flex items-center gap-1.5 text-brand-primary">
               <ShieldCheck className="w-3.5 h-3.5" />
               <h3 className="text-xs font-mono uppercase tracking-wider font-semibold">
-                Source Validation
+                Checked records
               </h3>
             </div>
             <p className="text-xs text-muted-foreground leading-relaxed">
-              Queries Crossref & OpenAlex API, validates details, and locates legal Open Access PDFs.
+              Compares each record with Crossref and OpenAlex, and finds legal free copies.
             </p>
           </div>
 
@@ -346,11 +346,11 @@ export default function Home() {
             <div className="flex items-center gap-1.5 text-brand-primary">
               <Cpu className="w-3.5 h-3.5" />
               <h3 className="text-xs font-mono uppercase tracking-wider font-semibold">
-                AI Synthesis
+                AI summary
               </h3>
             </div>
             <p className="text-xs text-muted-foreground leading-relaxed">
-              Generates a structured, schema-validated JSON dossier with summaries and reading assessments.
+              Summarises the abstract and shows the sentence behind each point.
             </p>
           </div>
         </div>

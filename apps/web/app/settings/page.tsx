@@ -351,7 +351,7 @@ function SettingsContent() {
 
           <div className="flex items-center gap-1.5">
             <img src="/archyve-logo.svg" alt="Archyve" className="w-5 h-5 object-contain" />
-            <span className="font-serif font-semibold text-sm text-foreground tracking-tight">Settings Shell</span>
+            <span className="font-serif font-semibold text-sm text-foreground tracking-tight">Settings</span>
           </div>
         </div>
 
@@ -434,7 +434,7 @@ function SettingsContent() {
                 </div>
                 <button
                   onClick={handleLogout}
-                  className="w-full text-left text-[11px] font-mono text-rose-600 hover:text-rose-700 transition-colors flex items-center gap-1.5 pt-1"
+                  className="w-full text-left text-[11px] font-mono text-rose-600 dark:text-rose-300 hover:text-rose-700 transition-colors flex items-center gap-1.5 pt-1"
                 >
                   <LogOut className="w-3 h-3" />
                   <span>Log Out</span>
@@ -468,7 +468,7 @@ function SettingsContent() {
                     AI Configuration
                   </h1>
                   <p className="text-xs text-muted-foreground font-sans mt-1">
-                    Manage client-side provider keys and active models. Keys remain exclusively in local browser storage.
+                    Manage client-side provider keys and active models. Your key is saved in this browser. Archyve’s server uses it for each request and does not store it.
                   </p>
                 </div>
 
@@ -509,7 +509,7 @@ function SettingsContent() {
                           setIsProviderDropdownOpen(!isProviderDropdownOpen);
                           setIsModelDropdownOpen(false);
                         }}
-                        className="w-full px-3.5 py-2.5 rounded-xl border border-border bg-card text-xs font-mono text-foreground focus:outline-none flex items-center justify-between shadow-xs hover:border-muted-foreground/40 transition-colors"
+                        className="w-full px-3.5 py-2.5 rounded-xl border border-border bg-card text-xs font-mono text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary flex items-center justify-between shadow-xs hover:border-muted-foreground/40 transition-colors"
                       >
                         <div className="flex items-center gap-2">
                           <span className="font-semibold text-foreground">
@@ -576,7 +576,7 @@ function SettingsContent() {
                         </p>
                       </div>
                       <span className="text-[10px] font-mono text-muted-foreground px-2 py-0.5 rounded-full border border-border bg-card">
-                        Local Vault
+                        This browser
                       </span>
                     </div>
 
@@ -586,7 +586,7 @@ function SettingsContent() {
                         value={apiKey}
                         onChange={(e) => setApiKey(e.target.value)}
                         placeholder={provider === 'groq' ? 'gsk_...' : 'AIzaSy...'}
-                        className="w-full px-3.5 py-2.5 rounded-xl border border-border bg-card text-sm text-foreground focus:outline-none focus:border-brand-primary font-mono text-xs shadow-xs"
+                        className="w-full px-3.5 py-2.5 rounded-xl border border-border bg-card text-sm text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus:border-brand-primary font-mono text-xs shadow-xs"
                       />
                     </div>
                   </div>
@@ -608,7 +608,7 @@ function SettingsContent() {
                         <button
                           type="button"
                           onClick={() => setIsModelDropdownOpen(!isModelDropdownOpen)}
-                          className="w-full px-3.5 py-2.5 rounded-xl border border-border bg-card text-xs font-mono text-foreground focus:outline-none flex items-center justify-between shadow-xs hover:border-muted-foreground/40 transition-colors"
+                          className="w-full px-3.5 py-2.5 rounded-xl border border-border bg-card text-xs font-mono text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary flex items-center justify-between shadow-xs hover:border-muted-foreground/40 transition-colors"
                         >
                           <span>{model || (availableModels[0] || 'Select Model')}</span>
                           <ChevronDown className={`w-3.5 h-3.5 text-muted-foreground transition-transform duration-200 ${isModelDropdownOpen ? 'rotate-180' : ''}`} />
@@ -647,7 +647,7 @@ function SettingsContent() {
                           value={model}
                           onChange={(e) => setModel(e.target.value)}
                           placeholder={provider === 'groq' ? 'e.g. openai/gpt-oss-120b' : 'e.g. gemini-2.5-pro-experimental'}
-                          className="w-full px-3.5 py-2 rounded-xl border border-border bg-card text-xs text-foreground focus:outline-none focus:border-brand-primary font-mono shadow-xs"
+                          className="w-full px-3.5 py-2 rounded-xl border border-border bg-card text-xs text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus:border-brand-primary font-mono shadow-xs"
                         />
                       </div>
                     </div>
@@ -754,7 +754,7 @@ function SettingsContent() {
                             type="text"
                             readOnly
                             value={sessionData.id}
-                            className="w-full px-3 py-2 rounded-xl border border-border bg-card-muted/40 font-mono text-[11px] text-muted-foreground focus:outline-none"
+                            className="w-full px-3 py-2 rounded-xl border border-border bg-card-muted/40 font-mono text-[11px] text-muted-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary"
                           />
                         </div>
 

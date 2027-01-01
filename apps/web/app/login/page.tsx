@@ -63,7 +63,7 @@ function LoginContent() {
 
     // Terms agreement validation for Sign Up & Sign In
     if ((authMode === 'signup' || authMode === 'signin') && !agreedToTerms) {
-      setError('Please agree to the Terms of Service and Privacy Policy to continue.');
+      setError('Please agree to the Privacy Policy to continue.');
       return;
     }
 
@@ -206,7 +206,7 @@ function LoginContent() {
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="heramb@archyve.xyz"
+                  placeholder="you@university.edu"
                   className="w-full px-3.5 py-2.5 rounded-xl border border-border bg-card-muted/40 text-sm text-foreground focus:outline-none focus:border-brand-primary transition-colors placeholder:text-muted-foreground/60"
                 />
               </div>
@@ -333,7 +333,7 @@ function LoginContent() {
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="heramb@archyve.xyz"
+                placeholder="you@university.edu"
                 className="w-full px-3.5 py-2.5 rounded-xl border border-border/80 bg-card-muted/30 text-sm text-foreground focus:outline-none focus:border-brand-primary transition-colors placeholder:text-muted-foreground/60"
               />
             </div>
@@ -419,17 +419,7 @@ function LoginContent() {
               <span>{authMode === 'signup' ? 'Sign up with email' : 'Sign in with email'}</span>
             </button>
 
-            {/* OR CONTINUE WITH Divider */}
-            <div className="relative flex items-center justify-center py-2">
-              <div className="absolute inset-0 flex items-center">
-                <div className="w-full border-t border-border/80" />
-              </div>
-              <div className="relative px-3 bg-card text-[11px] font-medium tracking-wider text-muted-foreground uppercase">
-                OR CONTINUE WITH
-              </div>
-            </div>
-
-            {/* Privacy Policy & Terms of Service Agreement Checkbox matching screenshot */}
+            {/* Privacy policy agreement */}
             <label className="flex items-start gap-2.5 cursor-pointer select-none group text-left">
               <input
                 type="checkbox"
@@ -439,14 +429,6 @@ function LoginContent() {
               />
               <span className="text-xs text-muted-foreground leading-relaxed">
                 I agree to the{' '}
-                <Link
-                  href="/privacy"
-                  target="_blank"
-                  className="text-foreground underline underline-offset-2 hover:text-brand-primary transition-colors"
-                >
-                  Terms of Service
-                </Link>{' '}
-                and{' '}
                 <Link
                   href="/privacy"
                   target="_blank"

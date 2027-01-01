@@ -2,7 +2,6 @@
 
 import React from 'react';
 import { useRouter } from 'next/navigation';
-import { ArrowUpRight, BookOpen, Layers } from 'lucide-react';
 
 export interface HistoryPaper {
   id: string;
@@ -37,7 +36,7 @@ export function HistoryReportCard({ paper }: HistoryReportCardProps) {
   // Clean abstract of XML/ETX tags if present
   const cleanAbstract = paper.abstract
     ? paper.abstract.replace(/<[^>]*>?/gm, '').replace(/<<[^>]*>>?/gm, '').trim()
-    : 'Full synthesis dossier, contributions breakdown, and citation intelligence available.';
+    : null;
 
   return (
     <div
@@ -45,10 +44,10 @@ export function HistoryReportCard({ paper }: HistoryReportCardProps) {
       onKeyDown={(e) => e.key === 'Enter' && handleNavigate()}
       role="button"
       tabIndex={0}
-      className="group relative w-full h-[230px] rounded-2xl border border-border/80 bg-card overflow-hidden text-left transition-all duration-300 hover:border-brand-primary/60 dark:hover:border-lime-500/40 hover:shadow-xl hover:shadow-emerald-950/10 cursor-pointer flex flex-col justify-between focus:outline-none focus:ring-2 focus:ring-brand-primary/30 select-none"
+      className="group relative w-full min-h-[170px] rounded-2xl border border-border/80 bg-card overflow-hidden text-left transition-all duration-300 hover:border-brand-primary/60 dark:hover:border-lime-500/40 hover:shadow-xl hover:shadow-emerald-950/10 cursor-pointer flex flex-col justify-between focus:outline-none focus:ring-2 focus:ring-brand-primary/30 select-none"
     >
       {/* 1. Underlying Report Document Layer */}
-      <div className="absolute inset-0 p-5 flex flex-col justify-between bg-radial-[at_top_left] from-card to-card-muted/30 overflow-hidden">
+      <div className="relative p-5 flex-1 flex flex-col justify-between bg-radial-[at_top_left] from-card to-card-muted/30 overflow-hidden">
         
         {/* Subtle schematic technical grid pattern */}
         <div 
@@ -62,7 +61,7 @@ export function HistoryReportCard({ paper }: HistoryReportCardProps) {
         {/* Real Document Content Preview */}
         <div className="space-y-2 z-0">
           {/* Metadata bar */}
-          <div className="flex items-center gap-2 pt-8">
+          <div className="flex items-center gap-2">
             <span className="px-1.5 py-0.5 rounded text-[9px] font-mono font-semibold uppercase tracking-wider bg-foreground/5 text-muted-foreground border border-border/60">
               {paper.publisher}
             </span>
@@ -91,9 +90,11 @@ export function HistoryReportCard({ paper }: HistoryReportCardProps) {
           )}
 
           {/* Abstract Snippet Quote */}
-          <p className="text-[11px] font-serif leading-relaxed text-muted-foreground/70 line-clamp-2 italic border-l-2 border-border/70 pl-2.5 mt-1">
-            "{cleanAbstract}"
-          </p>
+          {cleanAbstract && (
+            <p className="text-[11px] font-serif leading-relaxed text-muted-foreground line-clamp-4 mt-1">
+              {cleanAbstract}
+            </p>
+          )}
         </div>
 
       </div>
@@ -172,29 +173,6 @@ export function HistoryReportCard({ paper }: HistoryReportCardProps) {
         </svg>
       </div>
 
-      {/* 3. Transparent Covering Sheath with Top-Left Name & Action */}
-      <div className="absolute inset-0 z-20 pointer-events-none p-3.5 flex flex-col justify-between bg-card/35 dark:bg-background/30 backdrop-blur-[1.5px] group-hover:backdrop-blur-none group-hover:bg-transparent transition-all duration-300 rounded-2xl border border-transparent group-hover:border-brand-primary/30 dark:group-hover:border-lime-500/30">
-        
-        {/* Top Header on the Transparent Covering */}
-        <div className="flex items-center justify-between gap-2">
-          
-          {/* Top-Left Corner: Paper Name in Small Font Size */}
-          <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-border/80 bg-card/90 dark:bg-card-muted/90 backdrop-blur-md shadow-xs max-w-[80%] min-w-0">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 dark:bg-lime-400 shrink-0 animate-pulse" />
-            <span className="text-[11px] font-serif font-medium text-foreground tracking-tight truncate">
-              {paper.title}
-            </span>
-          </div>
-
-          {/* Top-Right Corner: Static Arrow Badge (No movement on hover) */}
-          <div className="p-1 rounded-full border border-border/80 bg-card/90 dark:bg-card-muted/90 text-muted-foreground group-hover:text-brand-primary dark:group-hover:text-lime-400 group-hover:border-brand-primary/40 transition-colors shadow-xs">
-            <ArrowUpRight className="w-3.5 h-3.5" />
-          </div>
-        </div>
-
-        {/* Empty bottom space */}
-        <div />
-      </div>
     </div>
   );
 }

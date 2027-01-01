@@ -49,15 +49,14 @@
   /* Dark Theme (Slate Obsidian) */
   --background: hsl(180.06 8.12% 12.02%);
   /* #1B2222 */
-  --foreground: hsl(30 3% 76%);
-  /* #C5C2BF soft warm ivory */
+  --foreground: hsl(30 3% 86%);
   --card: hsl(180 8% 22%);
   /* #333D3D */
   --card-muted: hsl(180 8% 18%);
   --card-subtle: hsl(180 8% 15%);
   --border: hsl(180 8% 30%);
   --muted: hsl(180 8% 18%);
-  --muted-foreground: hsl(30 3% 55%);
+  --muted-foreground: hsl(30 3% 67%);
   --brand-primary: #9ee618;
   --brand-primary-foreground: #0a1c00;
   --brand-accent: #B7FF38;
@@ -94,11 +93,9 @@ body {
   color: var(--background);
 }
 
-@media (prefers-color-scheme: dark) {
-  .btn-default {
-    background-color: hsl(60.01 7.32% 91.95% / 0.9);
-    color: hsl(180.06 8.12% 12.02%);
-  }
+.dark .btn-default {
+  background-color: hsl(60.01 7.32% 91.95% / 0.9);
+  color: hsl(180.06 8.12% 12.02%);
 }
 
 .block-text {

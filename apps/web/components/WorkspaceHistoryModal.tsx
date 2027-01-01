@@ -83,20 +83,23 @@ export function WorkspaceHistoryModal({
       onClick={onClose}
     >
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Recent papers"
         className="relative w-full max-w-4xl max-h-[88vh] flex flex-col rounded-3xl border border-border/70 bg-card/75 dark:bg-card/60 shadow-2xl backdrop-blur-2xl overflow-hidden animate-in zoom-in-95 duration-200"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Modal Top Header */}
         <div className="p-5 sm:p-6 border-b border-border/60 space-y-4 shrink-0 bg-card/40 backdrop-blur-md">
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-start justify-between gap-2.5">
             <div>
               <h2 className="text-lg sm:text-xl font-serif font-medium text-foreground tracking-tight">
-                Workspace Research Corpus
+                Recent papers
               </h2>
-              <p className="text-xs text-muted-foreground font-mono">
-                your research corpus
-              </p>
             </div>
+            <button type="button" onClick={onClose} aria-label="Close" className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground transition-colors">
+              <X className="w-4 h-4" />
+            </button>
           </div>
 
           {/* Search Input Bar with Segmented Grid/List Icon Control at the right end */}
@@ -109,7 +112,7 @@ export function WorkspaceHistoryModal({
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search dossiers by title, author, DOI, or keywords..."
+              placeholder="Search by title, author, DOI or keyword"
               className="w-full bg-transparent py-2 text-xs sm:text-sm text-foreground placeholder:text-muted-foreground/60 focus:outline-none font-sans"
               autoFocus
             />
