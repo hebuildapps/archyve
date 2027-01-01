@@ -15,7 +15,9 @@ function FindingText({ finding }: { finding: Finding }) {
     case 'found_doi': return (
       <>No DOI in your list. Crossref has <a className={LINK} href={`https://doi.org/${finding.doi}`} target="_blank" rel="noopener noreferrer">{finding.doi}</a> for “{finding.title}”.</>
     );
-    case 'no_record': return <>No matching record in Crossref. That is normal for books, reports and websites. For a paper, check that the details are right.</>;
+    case 'no_record': return finding.expected
+      ? <>No matching record in Crossref. Most journal and conference papers have one, so check that this paper exists and that its title and author are right.</>
+      : <>No matching record in Crossref. That is normal for books, reports and websites. For a paper, check that the details are right.</>;
     case 'ambiguous': return <>Several Crossref records have this title and author. Add the DOI of the one you mean.</>;
     case 'not_checked': return (
       <>{{
@@ -195,7 +197,7 @@ export function ReferenceChecker() {
             {groups.clear.length > 0 && (
               <details className="text-sm">
                 <summary className="cursor-pointer text-muted-foreground">
-                  Nothing found for {groups.clear.length} {groups.clear.length === 1 ? 'reference' : 'references'}
+                  No problem found in {groups.clear.length} {groups.clear.length === 1 ? 'reference' : 'references'}
                 </summary>
                 <ul className="mt-3 space-y-1.5 text-xs text-muted-foreground">
                   {groups.clear.map((reference, index) => (

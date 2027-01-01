@@ -8,7 +8,7 @@ export type Finding =
   | { kind: 'unknown_doi' }
   /** A DOI for a reference that had none. */
   | { kind: 'found_doi'; doi: string; title: string }
-  | { kind: 'no_record' }
+  | { kind: 'no_record'; expected: boolean }
   /** Several records share this title and author, so choosing one would be a guess. */
   | { kind: 'ambiguous' }
   | { kind: 'not_checked'; why: 'limit' | 'time' | 'unavailable' | 'not_listed' }
@@ -101,7 +101,7 @@ export async function checkReferences(
   for (const reference of missing) {
     const found = done >= MAX_SEARCHES ? 'limit' : secondsLeft() < 45 ? 'time' : await search(reference);
     if (found === 'limit' || found === 'time' || found === 'unavailable') findings.get(reference)!.push({ kind: 'not_checked', why: found });
-    else if (!found) findings.get(reference)!.push({ kind: 'no_record' });
+    else if (!found) findings.get(reference)!.push({ kind: 'no_record', expected: Boolean(reference.isPaper) });
     else if (found === 'ambiguous') findings.get(reference)!.push({ kind: 'ambiguous' });
     else {
       dois.set(reference, found.doi);

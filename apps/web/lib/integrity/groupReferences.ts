@@ -21,5 +21,8 @@ export function groupReferences(references: CheckedReference[]) {
     else if (has(reference, 'published', 'found_doi')) groups.update.push(reference);
     else groups.clear.push(reference);
   }
+  // A paper that should have a record and has none may not exist, so it is not left at the end of the group.
+  const missing = (reference: CheckedReference) => Number(reference.findings.some((finding) => finding.kind === 'no_record' && finding.expected));
+  groups.unchecked.sort((a, b) => missing(b) - missing(a));
   return groups;
 }

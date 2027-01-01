@@ -157,6 +157,14 @@ export default function PrivacyPolicyPage() {
 
               <div className="p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <div>
+                  <strong className="text-foreground font-semibold">Retraction and reference checks</strong>
+                  <p className="text-muted-foreground mt-0.5">The DOIs, titles and authors in a list you check are sent to Crossref (which includes Retraction Watch), OpenAlex and doi.org. The list itself is not stored.</p>
+                </div>
+                <span className="font-mono text-[10px] text-muted-foreground px-2 py-0.5 rounded bg-card-muted border border-border shrink-0">Research Integrity</span>
+              </div>
+
+              <div className="p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div>
                   <strong className="text-foreground font-semibold">Unpaywall</strong>
                   <p className="text-muted-foreground mt-0.5">Queried with validated DOIs to discover legally accessible Open Access full-text PDF links.</p>
                 </div>

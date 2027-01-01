@@ -145,6 +145,12 @@ test('when time runs out, the rest is reported as not checked', async (t) => {
   let searches = 0;
   const checked = await checkReferences(parseReferences(Array.from({ length: 5 }, (_, i) => `@article{k${i}, title={Some long enough title ${i}}, author={A B}}`).join('\n')),
     (done) => { searches = done; }, () => (searches < 2 ? 100 : 10));
-  assert.deepEqual(checked.map(({ findings }) => findings[0]), [{ kind: 'no_record' }, { kind: 'no_record' },
+  assert.deepEqual(checked.map(({ findings }) => findings[0]), [{ kind: 'no_record', expected: true }, { kind: 'no_record', expected: true },
     ...Array.from({ length: 3 }, () => ({ kind: 'not_checked', why: 'time' }))]);
+});
+
+test('a paper that seems not to exist is listed before books without a record', async (t) => {
+  crossref(t, []);
+  const { unchecked } = groupReferences(await checkReferences(parseReferences('@book{b, title={The long book title}, author={A B}}\n@article{a, title={Hierarchical quantum attention}, author={C D}}')));
+  assert.deepEqual(unchecked.map(({ key }) => key), ['a', 'b']);
 });

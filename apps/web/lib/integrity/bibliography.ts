@@ -10,6 +10,8 @@ export interface Reference {
   year: number | null;
   doi: string | null;
   isArxiv: boolean;
+  /** A journal or conference paper, which Crossref nearly always lists. Unknown for plain lists. */
+  isPaper?: boolean;
   /** Plain text to search with when there is no title field. */
   text: string;
   /** Where the BibTeX entry starts, and where its first field starts, in the original text. */
@@ -113,6 +115,7 @@ function parseBibtex(text: string): Reference[] {
       year: Number((fields.year ?? fields.date ?? '').match(/\d{4}/)?.[0]) || null,
       doi,
       isArxiv: Boolean(doi?.startsWith('10.48550/arxiv.')),
+      isPaper: /^(?:article|inproceedings|conference)$/i.test(match[2]),
       text: '',
       start: match.index,
       fieldsStart: match.index + match[0].length,

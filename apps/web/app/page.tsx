@@ -1,6 +1,7 @@
 'use client';
 export const dynamic = 'force-dynamic';
 
+import Link from 'next/link';
 import React, { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { supabaseClient } from '@/lib/db/supabaseClient';
@@ -232,6 +233,11 @@ export default function Home() {
           error={error}
         />
 
+        <p className="text-center text-xs text-muted-foreground -mt-4">
+          Writing a paper?{' '}
+          <Link href="/references" className="text-brand-primary underline underline-offset-2">Check your reference list</Link>
+        </p>
+
         {/* Fastest way to research strip */}
         <div className="flex items-center justify-center -mt-4">
           <div className="inline-flex items-center gap-2.5 px-3.5 py-1.5 rounded-xl border border-border/80 bg-card-muted/60 dark:bg-card-muted/40 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.06),0_1px_2px_0_rgba(0,0,0,0.06)] text-xs text-muted-foreground font-mono">
@@ -366,6 +372,7 @@ export default function Home() {
         </div>
 
         <div className="flex items-center gap-4">
+          <Link href="/references" className="hover:text-foreground transition-colors">References</Link>
           <button
             onClick={() => router.push('/blog')}
             className="hover:text-foreground cursor-pointer transition-colors"
